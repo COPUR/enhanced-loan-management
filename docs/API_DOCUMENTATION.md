@@ -20,6 +20,8 @@ The Enterprise Loan Management System provides a comprehensive REST API for mana
 Production: https://api.loanmanagement.com/v1
 Staging: https://api-staging.loanmanagement.com/v1
 Development: http://localhost:8080/api/v1
+GraphQL: http://localhost:8080/graphql
+WebSocket: ws://localhost:8080/ws
 ```
 
 ### API Versioning
@@ -30,23 +32,26 @@ The API uses URL versioning. The current version is `v1`. When breaking changes 
 Content-Type: application/json
 Accept: application/json
 Authorization: Bearer {access_token}
+DPoP: {dpop_proof_token}
 X-Request-ID: {unique_request_id}
 X-Client-ID: {client_application_id}
+X-FAPI-Interaction-ID: {fapi_interaction_id}
 ```
 
 ## Authentication
 
-The API uses OAuth 2.0 with JWT tokens for authentication. FAPI 2.0 compliance ensures financial-grade security.
+The API uses **OAuth 2.1** with **JWT tokens** and **DPoP (Demonstrating Proof of Possession)** for authentication. **FAPI 2.0 compliance** ensures financial-grade security with **Zero Trust Architecture**.
 
-### Token Endpoint
+### Token Endpoint (OAuth 2.1)
 ```http
-POST /auth/token
+POST /auth/realms/banking/protocol/openid-connect/token
 Content-Type: application/x-www-form-urlencoded
+DPoP: {dpop_proof_token}
 
 grant_type=client_credentials&
 client_id={client_id}&
 client_secret={client_secret}&
-scope=customers:read customers:write loans:read loans:write
+scope=customers:read customers:write loans:read loans:write payments:read payments:write
 ```
 
 #### Response

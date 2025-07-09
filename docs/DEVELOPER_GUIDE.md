@@ -32,13 +32,13 @@ cd enterprise-loan-management-system
 docker-compose up -d
 
 # Build the project
-./mvnw clean install
+./gradlew clean install
 
 # Run the application
-./mvnw spring-boot:run
+./gradlew spring-boot:run
 
 # Run tests
-./mvnw test
+./gradlew test
 ```
 
 ## Development Environment Setup
@@ -223,7 +223,7 @@ public record EmailAddress(String value) {
 
 4. **Run Tests**
 ```bash
-./mvnw test -Dtest=EmailAddressTest
+./gradlew test -Dtest=EmailAddressTest
 ```
 
 5. **Commit Changes**
@@ -633,25 +633,25 @@ grep datasource src/main/resources/application.yml
 #### 2. Test Failures
 ```bash
 # Run specific test with debug output
-./mvnw test -Dtest=CustomerServiceTest -X
+./gradlew test -Dtest=CustomerServiceTest -X
 
 # Skip tests temporarily
-./mvnw clean install -DskipTests
+./gradlew clean install -DskipTests
 
 # Run only unit tests
-./mvnw test -Dgroups=unit
+./gradlew test -Dgroups=unit
 ```
 
 #### 3. Build Issues
 ```bash
 # Clean build
-./mvnw clean install
+./gradlew clean install
 
 # Update dependencies
-./mvnw versions:display-dependency-updates
+./gradlew versions:display-dependency-updates
 
 # Check for dependency conflicts
-./mvnw dependency:tree
+./gradlew dependency:tree
 ```
 
 ### Debug Configuration

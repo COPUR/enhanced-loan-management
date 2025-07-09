@@ -21,6 +21,21 @@ The Enterprise Loan Management System is a comprehensive financial services plat
 - **Open Banking**: FAPI-compliant integration with external financial systems
 - **Event-Driven Architecture**: Real-time event processing and workflow orchestration
 
+
+## Architecture Diagrams
+
+### System Context
+![System Context](architecture/generated-diagrams/Enterprise%20Loan%20Management%20System%20-%20System%20Context%20(Java%2021).svg)
+
+### Hexagonal Architecture
+![Hexagonal Architecture](architecture/generated-diagrams/Enterprise%20Loan%20Management%20System%20-%20Hexagonal%20Architecture%20(Java%2021).svg)
+
+### Microservices Architecture
+![Microservices Architecture](application-architecture/microservices/generated-diagrams/Enterprise%20Loan%20Management%20-%20Microservices%20Architecture.svg)
+
+### Security Architecture
+![Security Architecture](security-architecture/security-models/generated-diagrams/FAPI%202.0%20Security%20Architecture%20(Java%2021).svg)
+
 ## Architecture Principles
 
 ### 1. Domain-Driven Design (DDD)
