@@ -170,4 +170,4 @@ Welcome to the comprehensive documentation for the Enhanced Enterprise Banking S
 
 **Enhanced Enterprise Banking System Documentation**  
 *Last Updated: December 27, 2024*  
-*Maintained by: Enterprise Architecture Team*
+*Maintained by: AliCo
