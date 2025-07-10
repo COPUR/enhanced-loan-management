@@ -1,0 +1,58 @@
+@startuml
+!define BIZ_ARCH_COLOR #FEFECE
+!define DATA_ARCH_COLOR #D4F4D4
+!define APP_ARCH_COLOR #D4D4F4
+!define TECH_ARCH_COLOR #F4D4D4
+
+skinparam package {
+  borderColor #5E5E5E
+  backgroundColor #EEEEEE
+  borderThickness 2
+  shadowing false
+}
+
+skinparam rectangle {
+  borderColor #5E5E5E
+  backgroundColor #FFFFFF
+  borderThickness 2
+  shadowing false
+}
+
+skinparam arrow {
+  color #5E5E5E
+  thickness 2
+}
+
+package "Business Architecture" as BA <<Business>> BIZ_ARCH_COLOR {
+  package "Loan Origination" as LO {
+    [Application Processing] as AP
+    [Credit Scoring] as CS
+  }
+}
+
+package "Data Architecture" as DA <<Data>> DATA_ARCH_COLOR {
+  package "Data Storage" as DS {
+    [Loan Database] as LDB
+    [Data Warehouse] as DWH
+  }
+}
+
+package "Application Architecture" as AA <<Application>> APP_ARCH_COLOR {
+  package "Microservices" as MS {
+    [Loan Origination Service] as LOS
+    [Customer Service] as CSS
+  }
+}
+
+package "Technology Architecture" as TA <<Technology>> TECH_ARCH_COLOR {
+  package "Infrastructure" as Infra {
+    [Kubernetes Cluster] as K8S
+    [API Gateway] as APIGW
+  }
+}
+
+AP --> LDB : "Data Flow"
+LOS --> LDB : "API Calls"
+LOS --> K8S : "Deployment"
+
+@enduml
