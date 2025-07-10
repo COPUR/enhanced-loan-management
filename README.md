@@ -48,6 +48,7 @@ For a deeper dive into the system, please refer to our comprehensive documentati
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
 ### Hexagonal Architecture Overview
 
 ```
@@ -201,10 +202,10 @@ The system is organized into the following bounded contexts:
    ```bash
    # Run customer service
    ./gradlew :customer-service:bootRun
-   
+
    # Run loan service
    ./gradlew :loan-service:bootRun
-   
+
    # Run payment service
    ./gradlew :payment-service:bootRun
    ```
@@ -474,6 +475,9 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 *Empowering Financial Innovation Through Modern Architecture*
 
 </div>
+=======
+The Enhanced Loan Management System is more than just a software project; it is a commitment to excellence. We are dedicated to providing a platform that is not only technologically superior but also a pleasure to work with. We welcome your feedback and contributions as we continue to push the boundaries of what is possible in the world of digital lending.
+>>>>>>> Stashed changes
 =======
 The Enhanced Loan Management System is more than just a software project; it is a commitment to excellence. We are dedicated to providing a platform that is not only technologically superior but also a pleasure to work with. We welcome your feedback and contributions as we continue to push the boundaries of what is possible in the world of digital lending.
 >>>>>>> Stashed changes
