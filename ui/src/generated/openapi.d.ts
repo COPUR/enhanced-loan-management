@@ -249,7 +249,7 @@ export interface components {
             /** @enum {string} */
             delinquencyBucket: "CURRENT" | "DPD_1_29" | "PAR_30_PLUS";
             /** @enum {string} */
-            status: "ACTIVE" | "PENDING_HITL" | "DELINQUENT" | "CLOSED";
+            status: "ACTIVE" | "PENDING_HITL" | "DELINQUENT" | "CLOSED" | "DECLINED";
         };
         LoanListResponse: {
             items: components["schemas"]["LoanSummaryView"][];
@@ -435,7 +435,7 @@ export interface operations {
     listLoans: {
         parameters: {
             query?: {
-                status?: "ACTIVE" | "PENDING_HITL" | "DELINQUENT" | "CLOSED";
+                status?: "ACTIVE" | "PENDING_HITL" | "DELINQUENT" | "CLOSED" | "DECLINED";
             };
             header: {
                 Authorization: components["parameters"]["AuthorizationHeader"];

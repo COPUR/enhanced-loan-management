@@ -8,16 +8,21 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -29,7 +34,12 @@ import java.util.List;
 @EnableMethodSecurity
 public class LendingDashboardSecurityConfig {
 
+    public static final String STRICT_CSP =
+            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                    + "img-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
     @Bean
+    @Order(1)
     public SecurityFilterChain lendingDashboardSecurityFilterChain(
             HttpSecurity http,
             ObjectMapper objectMapper,
@@ -50,6 +60,13 @@ public class LendingDashboardSecurityConfig {
                 .securityMatcher("/api/v1/lend/**", "/api/v1/wallets", "/api/v1/loans")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(STRICT_CSP))
+                        .frameOptions(HeadersConfigurer.FrameOptionsConfig::deny)
+                        .contentTypeOptions(Customizer.withDefaults())
+                        .referrerPolicy(ref -> ref.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                        .cacheControl(HeadersConfigurer.CacheControlConfig::disable)
+                        .addHeaderWriter(new StaticHeadersWriter("Cache-Control", "no-store")))
                 .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
                 .exceptionHandling(eh -> eh
                         .authenticationEntryPoint((req, res, ex) -> {
@@ -58,6 +75,7 @@ public class LendingDashboardSecurityConfig {
                             pd.setProperty("code", "UNAUTHORIZED");
                             res.setStatus(HttpStatus.UNAUTHORIZED.value());
                             res.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                            applySecurityHeaders(res);
                             objectMapper.writeValue(res.getOutputStream(), pd);
                         })
                         .accessDeniedHandler((req, res, ex) -> {
@@ -66,10 +84,19 @@ public class LendingDashboardSecurityConfig {
                             pd.setProperty("code", "FORBIDDEN");
                             res.setStatus(HttpStatus.FORBIDDEN.value());
                             res.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                            applySecurityHeaders(res);
                             objectMapper.writeValue(res.getOutputStream(), pd);
                         }))
                 .addFilterBefore(fapiFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
+    }
+
+    private static void applySecurityHeaders(jakarta.servlet.http.HttpServletResponse res) {
+        res.setHeader("Content-Security-Policy", STRICT_CSP);
+        res.setHeader("X-Frame-Options", "DENY");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Referrer-Policy", "no-referrer");
+        res.setHeader("Cache-Control", "no-store");
     }
 
     private static JWKSource<SecurityContext> resolveJwkSource(

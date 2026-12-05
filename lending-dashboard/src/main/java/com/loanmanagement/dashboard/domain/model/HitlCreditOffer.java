@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 
 public record HitlCreditOffer(
+        String tenantId,
         String approvalId,
         String offerId,
         String requestId,
@@ -18,6 +19,7 @@ public record HitlCreditOffer(
         int termMonths,
         double monthlyInstalmentAed,
         boolean kfsDisclosed,
+        boolean autonomousBinding,
         String mandateId,
         String traceparent,
         HitlApprovalStatus status,
@@ -28,6 +30,7 @@ public record HitlCreditOffer(
         List<InstalmentScheduleItem> instalmentPreview
 ) {
     public HitlCreditOffer {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(approvalId, "approvalId must not be null");
         Objects.requireNonNull(offerId, "offerId must not be null");
         Objects.requireNonNull(requestId, "requestId must not be null");
@@ -44,9 +47,11 @@ public record HitlCreditOffer(
     public HitlCreditOffer withDecision(
             HitlApprovalStatus newStatus,
             Instant decidedAt,
-            String reviewerId,
-            String reason) {
+            String verifiedReviewerId,
+            String reason,
+            String requestTraceparent) {
         return new HitlCreditOffer(
+                tenantId,
                 approvalId,
                 offerId,
                 requestId,
@@ -60,12 +65,13 @@ public record HitlCreditOffer(
                 termMonths,
                 monthlyInstalmentAed,
                 kfsDisclosed,
+                false,
                 mandateId,
-                traceparent,
+                requestTraceparent,
                 newStatus,
                 expiresAtUtc,
                 decidedAt,
-                reviewerId,
+                verifiedReviewerId,
                 reason,
                 instalmentPreview);
     }

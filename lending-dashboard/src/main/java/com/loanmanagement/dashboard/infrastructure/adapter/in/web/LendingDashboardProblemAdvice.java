@@ -4,6 +4,9 @@ import com.loanmanagement.dashboard.application.exception.DashboardIdempotencyCo
 import com.loanmanagement.dashboard.application.exception.HitlApprovalNotFoundException;
 import com.loanmanagement.dashboard.application.exception.HumanConfirmationRequiredException;
 import com.loanmanagement.dashboard.application.exception.OfferAlreadyDecidedException;
+import com.loanmanagement.dashboard.application.exception.ReviewerPrincipalMismatchException;
+import com.loanmanagement.dashboard.infrastructure.security.LendingDashboardSecurityConfig;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -41,6 +44,11 @@ public class LendingDashboardProblemAdvice {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, "HUMAN_CONFIRMATION_REQUIRED", ex.getMessage());
     }
 
+    @ExceptionHandler(ReviewerPrincipalMismatchException.class)
+    public ResponseEntity<ProblemDetail> handlePrincipalMismatch(ReviewerPrincipalMismatchException ex) {
+        return problem(HttpStatus.FORBIDDEN, "REVIEWER_PRINCIPAL_MISMATCH", ex.getMessage());
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex) {
         return problem(HttpStatus.FORBIDDEN, "FORBIDDEN", ex.getMessage());
@@ -71,7 +79,14 @@ public class LendingDashboardProblemAdvice {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(code);
         problem.setProperty("code", code);
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("Content-Security-Policy", LendingDashboardSecurityConfig.STRICT_CSP);
+        headers.set("X-Frame-Options", "DENY");
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("Referrer-Policy", "no-referrer");
+        headers.set("Cache-Control", "no-store");
         return ResponseEntity.status(status)
+                .headers(headers)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(problem);
     }

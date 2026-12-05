@@ -46,6 +46,13 @@ class LendingDashboardContractsAndArchTest {
         Map<String, Object> parameters = (Map<String, Object>) components.get("parameters");
         assertThat(parameters).containsKeys(
                 "AuthorizationHeader", "DpopHeader", "FapiInteractionId", "TraceparentRequired", "IdempotencyKey");
+
+        // Verify AuthorizationHeader enforces DPoP scheme exclusively (no silent Bearer downgrade)
+        String authPattern = (String) ((Map<String, Object>)
+                ((Map<String, Object>) parameters.get("AuthorizationHeader")).get("schema")).get("pattern");
+        assertThat(Pattern.compile(authPattern).matcher("DPoP token123").matches()).isTrue();
+        assertThat(Pattern.compile(authPattern).matcher("Bearer token123").matches()).isFalse();
+
         String traceRegex = (String) ((Map<String, Object>)
                 ((Map<String, Object>) parameters.get("TraceparentRequired")).get("schema")).get("pattern");
         Pattern tracePattern = Pattern.compile(traceRegex);
@@ -73,6 +80,12 @@ class LendingDashboardContractsAndArchTest {
                     .as("Schema %s must set additionalProperties: false", schemaName)
                     .isEqualTo(Boolean.FALSE);
         }
+
+        // Verify HitlOfferApprovalView.traceparent has non-zero W3C pattern
+        Map<String, Object> hitlProps = (Map<String, Object>)
+                ((Map<String, Object>) schemas.get("HitlOfferApprovalView")).get("properties");
+        String viewTracePattern = (String) ((Map<String, Object>) hitlProps.get("traceparent")).get("pattern");
+        assertThat(viewTracePattern).isEqualTo(traceRegex);
 
         String manifest = readRepoFile("api-manifest.yaml");
         assertThat(manifest).contains("api/openapi/lending-dashboard-v1.yaml");

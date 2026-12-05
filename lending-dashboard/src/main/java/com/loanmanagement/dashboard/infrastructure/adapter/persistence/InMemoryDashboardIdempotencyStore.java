@@ -13,14 +13,14 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class InMemoryDashboardIdempotencyStore implements DashboardIdempotencyPort {
 
-    private static final Duration RETENTION_TTL = Duration.ofHours(24);
+    public static final Duration RETENTION_TTL = Duration.ofHours(24);
 
     private final Map<String, StoredDecision> store = new ConcurrentHashMap<>();
 
     @Override
-    public Optional<StoredDecision> findValid(String idempotencyKey, Instant now) {
+    public Optional<StoredDecision> findValid(String scopedIdempotencyKey, Instant now) {
         evictExpired(now);
-        StoredDecision stored = store.get(idempotencyKey);
+        StoredDecision stored = store.get(scopedIdempotencyKey);
         if (stored == null || isExpired(stored, now)) {
             return Optional.empty();
         }
@@ -28,9 +28,21 @@ public class InMemoryDashboardIdempotencyStore implements DashboardIdempotencyPo
     }
 
     @Override
-    public void save(String idempotencyKey, String payloadHash, HitlCreditOffer result, Instant now) {
+    public void saveSuccess(String scopedIdempotencyKey, String payloadHash, HitlCreditOffer result, Instant now) {
         evictExpired(now);
-        store.put(idempotencyKey, new StoredDecision(payloadHash, result, now));
+        store.put(scopedIdempotencyKey, new StoredDecision(payloadHash, 200, result, null, null, now));
+    }
+
+    @Override
+    public void saveFailure(
+            String scopedIdempotencyKey,
+            String payloadHash,
+            int httpStatus,
+            String errorCode,
+            String errorDetail,
+            Instant now) {
+        evictExpired(now);
+        store.put(scopedIdempotencyKey, new StoredDecision(payloadHash, httpStatus, null, errorCode, errorDetail, now));
     }
 
     private void evictExpired(Instant now) {

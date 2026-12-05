@@ -13,15 +13,15 @@ import java.util.Optional;
 
 public interface LendingDashboardRepository {
 
-    OperationalMetricsSnapshot loadOperationalMetrics();
+    OperationalMetricsSnapshot loadOperationalMetrics(String tenantId);
 
-    List<WalletSnapshot> findWallets(WalletStatus statusFilter);
+    List<WalletSnapshot> findWallets(String tenantId, WalletStatus statusFilter);
 
-    List<LoanSnapshot> findLoans(LoanStatus statusFilter);
+    List<LoanSnapshot> findLoans(String tenantId, LoanStatus statusFilter);
 
-    List<HitlCreditOffer> findHitlOffers(HitlApprovalStatus statusFilter);
+    List<HitlCreditOffer> findHitlOffers(String tenantId, HitlApprovalStatus statusFilter);
 
-    Optional<HitlCreditOffer> findHitlOfferById(String approvalId);
+    Optional<HitlCreditOffer> findHitlOfferById(String tenantId, String approvalId);
 
     HitlCreditOffer saveHitlOffer(HitlCreditOffer updatedOffer);
 

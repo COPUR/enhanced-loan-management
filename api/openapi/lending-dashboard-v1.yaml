@@ -130,7 +130,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [ACTIVE, PENDING_HITL, DELINQUENT, CLOSED]
+            enum: [ACTIVE, PENDING_HITL, DELINQUENT, CLOSED, DECLINED]
         - $ref: '#/components/parameters/AuthorizationHeader'
         - $ref: '#/components/parameters/DpopHeader'
         - $ref: '#/components/parameters/FapiInteractionId'
@@ -263,7 +263,7 @@ components:
       required: true
       schema:
         type: string
-        pattern: '^(DPoP|Bearer)\s+\S+$'
+        pattern: '^DPoP\s+\S+$'
     DpopHeader:
       name: DPoP
       in: header
@@ -657,7 +657,7 @@ components:
           enum: [CURRENT, DPD_1_29, PAR_30_PLUS]
         status:
           type: string
-          enum: [ACTIVE, PENDING_HITL, DELINQUENT, CLOSED]
+          enum: [ACTIVE, PENDING_HITL, DELINQUENT, CLOSED, DECLINED]
 
     LoanListResponse:
       type: object
@@ -749,6 +749,7 @@ components:
           type: string
         traceparent:
           type: string
+          pattern: '^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$'
         status:
           type: string
           enum: [AWAIT_HUMAN, APPROVED, REJECTED]

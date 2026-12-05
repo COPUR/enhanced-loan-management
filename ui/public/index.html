@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <title>Wallet &amp; Lending Dashboard · ELMS-40</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./tokens.css" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
@@ -152,7 +153,7 @@
                   aria-valuemax="100"
                   aria-valuenow="62"
                 >
-                  <div id="spotlight-bnpl-fill" class="progress-fill" style="width: 61.5%"></div>
+                  <div id="spotlight-bnpl-fill" class="progress-fill pct-60"></div>
                 </div>
               </div>
             </div>
@@ -283,8 +284,8 @@
             </div>
 
             <div class="field-group">
-              <label for="reviewer-id-input" class="field-label">Reviewer / Borrower Identifier</label>
-              <input id="reviewer-id-input" type="text" class="text-input" value="borrower-cust_77" required />
+              <label for="reviewer-id-input" class="field-label">Verified FAPI2 Session Principal</label>
+              <input id="reviewer-id-input" type="text" class="text-input" value="borrower-cust_77" readonly required />
             </div>
 
             <div class="field-group">

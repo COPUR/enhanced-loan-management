@@ -1,6 +1,7 @@
 package com.loanmanagement.dashboard.infrastructure.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.loanmanagement.dashboard.domain.model.AuthenticatedCaller;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -47,20 +48,21 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
 
-    private static final Pattern AUTH_HEADER_PATTERN = Pattern.compile("^(DPoP|Bearer)\\s+(\\S+)$");
+    // RFC 9449 / FAPI 2.0: require DPoP scheme exclusively when DPoP proof enforcement is active (no silent Bearer downgrade)
+    private static final Pattern AUTH_HEADER_PATTERN = Pattern.compile("^DPoP\\s+(\\S+)$");
     private static final Pattern JWS_PATTERN = Pattern.compile("^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$");
     private static final Pattern TRACEPARENT_PATTERN =
             Pattern.compile("^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$");
@@ -77,11 +79,13 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
 
     private static final Duration DPOP_MAX_AGE = Duration.ofMinutes(5);
     private static final Duration CLOCK_SKEW = Duration.ofSeconds(60);
+    public static final int DEFAULT_MAX_SEEN_JTIS = 10_000;
 
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final DefaultJWTProcessor<SecurityContext> jwtProcessor;
-    private final Map<String, Instant> seenDpopJtis = new ConcurrentHashMap<>();
+    private final int maxSeenJtis;
+    private final Map<String, Instant> seenDpopJtis = new LinkedHashMap<>();
 
     public Fapi2DpopDashboardFilter(
             ObjectMapper objectMapper,
@@ -89,8 +93,22 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
             String expectedIssuer,
             String expectedAudience,
             Clock clock) {
+        this(objectMapper, jwkSource, expectedIssuer, expectedAudience, clock, DEFAULT_MAX_SEEN_JTIS);
+    }
+
+    public Fapi2DpopDashboardFilter(
+            ObjectMapper objectMapper,
+            JWKSource<SecurityContext> jwkSource,
+            String expectedIssuer,
+            String expectedAudience,
+            Clock clock,
+            int maxSeenJtis) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        if (maxSeenJtis < 1) {
+            throw new IllegalArgumentException("maxSeenJtis must be >= 1");
+        }
+        this.maxSeenJtis = maxSeenJtis;
         this.jwtProcessor = jwkSource == null
                 ? null
                 : buildJwtProcessor(
@@ -112,7 +130,7 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
         }
         Matcher authMatcher = AUTH_HEADER_PATTERN.matcher(authHeader.trim());
         if (!authMatcher.matches()) {
-            writeProblem(response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid Authorization scheme; expected DPoP or Bearer");
+            writeProblem(response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid Authorization scheme; expected DPoP");
             return;
         }
 
@@ -130,7 +148,7 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
             return;
         }
 
-        String accessToken = authMatcher.group(2);
+        String accessToken = authMatcher.group(1);
         VerifiedToken verifiedToken = verifyAccessToken(accessToken);
         if (verifiedToken == null) {
             writeProblem(response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid or unverifiable FAPI2 access token");
@@ -142,8 +160,9 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
             return;
         }
 
+        AuthenticatedCaller caller = new AuthenticatedCaller(verifiedToken.subject(), verifiedToken.tenantId());
         UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(verifiedToken.subject(), null, verifiedToken.authorities());
+                new UsernamePasswordAuthenticationToken(caller, null, verifiedToken.authorities());
         try {
             SecurityContextHolder.getContext().setAuthentication(authentication);
             filterChain.doFilter(request, response);
@@ -164,6 +183,10 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
             JWTClaimsSet claims = jwtProcessor.process(signedJwt, null);
             String subject = claims.getSubject();
             String scope = claims.getStringClaim("scope");
+            String rawTenant = claims.getStringClaim("tenant_id");
+            String tenantId = (rawTenant == null || rawTenant.isBlank())
+                    ? AuthenticatedCaller.DEFAULT_TENANT
+                    : rawTenant.trim();
             Map<String, Object> cnf = claims.getJSONObjectClaim("cnf");
             Object rawJkt = cnf == null ? null : cnf.get("jkt");
             String cnfJkt = rawJkt instanceof String s ? s.trim() : null;
@@ -179,7 +202,7 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
             if (authorities.isEmpty()) {
                 return null;
             }
-            return new VerifiedToken(subject, cnfJkt, authorities);
+            return new VerifiedToken(subject.trim(), tenantId, cnfJkt, authorities);
         } catch (ParseException | BadJOSEException | JOSEException ex) {
             return null;
         }
@@ -210,6 +233,7 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
                 return false;
             }
 
+            // 1. Verify cnf.jkt binding BEFORE claiming jti
             String proofJkt = embeddedJwk.computeThumbprint().toString();
             if (!constantTimeEquals(proofJkt, expectedJkt)) {
                 return false;
@@ -229,41 +253,55 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
                 return false;
             }
 
+            // 2. Verify iat freshness BEFORE claiming jti
             Instant now = clock.instant();
             Instant iat = iatDate.toInstant();
             if (iat.isBefore(now.minus(DPOP_MAX_AGE)) || iat.isAfter(now.plus(CLOCK_SKEW))) {
                 return false;
             }
 
+            // 3. Verify strict RFC 9449 §4.3 htu match (rejecting query, fragment, userinfo) BEFORE claiming jti
             String normalizedClaimHtu = normalizeHtu(htu);
             String normalizedRequestHtu = normalizeRequestHtu(request);
             if (normalizedClaimHtu == null || !normalizedClaimHtu.equals(normalizedRequestHtu)) {
                 return false;
             }
 
+            // 4. Verify ath binding BEFORE claiming jti
             String expectedAth = sha256Base64Url(accessToken);
             if (!constantTimeEquals(ath, expectedAth)) {
                 return false;
             }
 
+            // 5. Claim jti strictly AFTER all cryptographic, binding, and freshness checks succeed
             return claimJtiOnce(proofJkt + ":" + jti, now);
         } catch (ParseException | JOSEException ex) {
             return false;
         }
     }
 
-    private boolean claimJtiOnce(String cacheKey, Instant now) {
+    public synchronized boolean claimJtiOnce(String cacheKey, Instant now) {
         seenDpopJtis.entrySet().removeIf(entry -> !entry.getValue().isAfter(now));
-        Instant expiresAt = now.plus(DPOP_MAX_AGE).plus(CLOCK_SKEW);
-        AtomicBoolean fresh = new AtomicBoolean(false);
-        seenDpopJtis.compute(cacheKey, (ignored, existingExpiry) -> {
-            if (existingExpiry == null || !existingExpiry.isAfter(now)) {
-                fresh.set(true);
-                return expiresAt;
+        Instant existingExpiry = seenDpopJtis.get(cacheKey);
+        if (existingExpiry != null && existingExpiry.isAfter(now)) {
+            return false;
+        }
+        while (seenDpopJtis.size() >= maxSeenJtis) {
+            Iterator<String> oldest = seenDpopJtis.keySet().iterator();
+            if (oldest.hasNext()) {
+                oldest.next();
+                oldest.remove();
+            } else {
+                break;
             }
-            return existingExpiry;
-        });
-        return fresh.get();
+        }
+        Instant expiresAt = now.plus(DPOP_MAX_AGE).plus(CLOCK_SKEW);
+        seenDpopJtis.put(cacheKey, expiresAt);
+        return true;
+    }
+
+    public synchronized int seenJtiCount() {
+        return seenDpopJtis.size();
     }
 
     private static DefaultJWTProcessor<SecurityContext> buildJwtProcessor(
@@ -319,10 +357,21 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
         }
     }
 
-    private static String normalizeHtu(String rawHtu) {
+    /**
+     * Strict RFC 9449 §4.3 htu normalization: fails closed if query, fragment, or userinfo are present.
+     */
+    static String normalizeHtu(String rawHtu) {
+        if (rawHtu == null || rawHtu.isBlank()) {
+            return null;
+        }
         try {
             URI parsed = URI.create(rawHtu.trim());
             if (parsed.getScheme() == null || parsed.getHost() == null) {
+                return null;
+            }
+            if (parsed.getRawQuery() != null
+                    || parsed.getRawFragment() != null
+                    || parsed.getRawUserInfo() != null) {
                 return null;
             }
             return canonicalHttpUri(
@@ -385,11 +434,17 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
         problem.setProperty("code", code);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        response.setHeader("Content-Security-Policy", LendingDashboardSecurityConfig.STRICT_CSP);
+        response.setHeader("X-Frame-Options", "DENY");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        response.setHeader("Cache-Control", "no-store");
         objectMapper.writeValue(response.getOutputStream(), problem);
     }
 
     private record VerifiedToken(
             String subject,
+            String tenantId,
             String cnfJkt,
             List<SimpleGrantedAuthority> authorities
     ) {

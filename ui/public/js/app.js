@@ -1,4 +1,5 @@
 import { LendingApiError, LendingDashboardApiClient, } from "./api/client.js";
+const VERIFIED_SESSION_SUBJECT = "borrower-cust_77";
 const state = {
     activeNav: "overview",
     persona: "operator",
@@ -34,16 +35,42 @@ const inMemoryCredentials = {
     },
 };
 const apiClient = new LendingDashboardApiClient(window.location.origin, inMemoryCredentials);
+function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+        for (const [key, val] of Object.entries(attrs)) {
+            if (val === undefined || val === false)
+                continue;
+            if (val === true) {
+                node.setAttribute(key, "");
+            }
+            else if (key === "className") {
+                node.className = val;
+            }
+            else {
+                node.setAttribute(key, val);
+            }
+        }
+    }
+    for (const child of children) {
+        if (child === null || child === undefined)
+            continue;
+        if (typeof child === "string" || typeof child === "number") {
+            node.appendChild(document.createTextNode(String(child)));
+        }
+        else {
+            node.appendChild(child);
+        }
+    }
+    return node;
+}
 function formatAed(amount) {
     return `AED ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
-function escapeHtml(raw) {
-    return raw
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
+function progressWidthClass(pct) {
+    const clamped = Math.min(100, Math.max(0, pct));
+    const step = Math.round(clamped / 5) * 5;
+    return `pct-${step}`;
 }
 function statusBadgeClass(status) {
     switch (status) {
@@ -66,6 +93,7 @@ function statusBadgeClass(status) {
         case "SUSPENDED":
         case "DELINQUENT":
         case "PAR_30_PLUS":
+        case "DECLINED":
             return "status-danger";
         default:
             return "status-neutral";
@@ -81,9 +109,22 @@ function badgeIcon(status) {
         return "×";
     return "•";
 }
-function renderStatusBadge(status, customLabel) {
+function buildStatusBadge(status, customLabel) {
     const label = customLabel ?? status;
-    return `<span class="status-badge ${statusBadgeClass(status)}"><span aria-hidden="true">${badgeIcon(status)}</span> ${escapeHtml(label)}</span>`;
+    return el("span", { className: `status-badge ${statusBadgeClass(status)}` }, el("span", { "aria-hidden": "true" }, badgeIcon(status)), ` ${label}`);
+}
+function buildProgressBar(pct, ariaLabel) {
+    return el("div", {
+        className: "progress-track",
+        role: "progressbar",
+        "aria-label": ariaLabel,
+        "aria-valuemin": "0",
+        "aria-valuemax": "100",
+        "aria-valuenow": String(Math.round(pct)),
+    }, el("div", { className: `progress-fill ${progressWidthClass(pct)}` }));
+}
+function buildDetailPair(label, value, valueClass) {
+    return el("div", undefined, el("dt", undefined, label), el("dd", { className: valueClass }, value));
 }
 function announce(message) {
     const live = document.getElementById("global-status-live");
@@ -100,21 +141,18 @@ function showGlobalError(err) {
         : err instanceof Error
             ? err.message
             : "Unable to load lending telemetry.";
-    banner.innerHTML = `
-    <div><strong>OpenAPI Telemetry Error</strong></div>
-    <div>${escapeHtml(detail)}</div>
-    <div><button id="error-retry-btn" type="button" class="btn btn-secondary">Retry Request</button></div>
-  `;
-    banner.hidden = false;
-    document.getElementById("error-retry-btn")?.addEventListener("click", () => {
+    const retryBtn = el("button", { id: "error-retry-btn", type: "button", className: "btn btn-secondary" }, "Retry Request");
+    retryBtn.addEventListener("click", () => {
         void loadAllData();
     });
+    banner.replaceChildren(el("div", undefined, el("strong", undefined, "OpenAPI Telemetry Error")), el("div", undefined, detail), el("div", undefined, retryBtn));
+    banner.hidden = false;
 }
 function clearGlobalError() {
     const banner = document.getElementById("global-error-banner");
     if (banner) {
         banner.hidden = true;
-        banner.innerHTML = "";
+        banner.replaceChildren();
     }
 }
 function renderHealthStrip() {
@@ -132,33 +170,14 @@ function renderHealthStrip() {
         dryRunBadge.textContent = m.dryRun ? "! DRY-RUN · PUBLISHING OFF" : "✓ LIVE MODE";
         dryRunBadge.className = `status-badge ${m.dryRun ? "status-warn" : "status-ok"}`;
     }
-    grid.innerHTML = `
-    <div class="health-pill">
-      <span class="health-pill-label">Availability</span>
-      <span class="health-pill-value tabular-nums">${m.availabilityPct.toFixed(2)}%</span>
-      <span class="health-pill-sub">${renderStatusBadge(m.status)}</span>
-    </div>
-    <div class="health-pill">
-      <span class="health-pill-label">Latency p95</span>
-      <span class="health-pill-value tabular-nums">${m.latencyP95Ms.toFixed(1)} ms</span>
-      <span class="health-pill-sub tabular-nums">p99 ${m.latencyP99Ms.toFixed(0)} ms · UW ${m.underwritingLatencyP95Ms.toFixed(0)} ms</span>
-    </div>
-    <div class="health-pill">
-      <span class="health-pill-label">Error Rate</span>
-      <span class="health-pill-value tabular-nums">${m.errorRatePct.toFixed(2)}%</span>
-      <span class="health-pill-sub">Target &lt; 0.20% (5xx)</span>
-    </div>
-    <div class="health-pill">
-      <span class="health-pill-label">Outbox Depth</span>
-      <span class="health-pill-value tabular-nums">${m.outboxDepth} queued</span>
-      <span class="health-pill-sub tabular-nums">DLQ: ${m.deadLetterCount}</span>
-    </div>
-    <div class="health-pill">
-      <span class="health-pill-label">Job Outcomes</span>
-      <span class="health-pill-value tabular-nums">${m.jobOutcomes.completedCount} ok / ${m.jobOutcomes.failedCount} err</span>
-      <span class="health-pill-sub tabular-nums">${m.jobOutcomes.dryRunCount} dry-run verified</span>
-    </div>
-  `;
+    const pills = [
+        el("div", { className: "health-pill" }, el("span", { className: "health-pill-label" }, "Availability"), el("span", { className: "health-pill-value tabular-nums" }, `${m.availabilityPct.toFixed(2)}%`), el("span", { className: "health-pill-sub" }, buildStatusBadge(m.status))),
+        el("div", { className: "health-pill" }, el("span", { className: "health-pill-label" }, "Latency p95"), el("span", { className: "health-pill-value tabular-nums" }, `${m.latencyP95Ms.toFixed(1)} ms`), el("span", { className: "health-pill-sub tabular-nums" }, `p99 ${m.latencyP99Ms.toFixed(0)} ms · UW ${m.underwritingLatencyP95Ms.toFixed(0)} ms`)),
+        el("div", { className: "health-pill" }, el("span", { className: "health-pill-label" }, "Error Rate"), el("span", { className: "health-pill-value tabular-nums" }, `${m.errorRatePct.toFixed(2)}%`), el("span", { className: "health-pill-sub" }, "Target < 0.20% (5xx)")),
+        el("div", { className: "health-pill" }, el("span", { className: "health-pill-label" }, "Outbox Depth"), el("span", { className: "health-pill-value tabular-nums" }, `${m.outboxDepth} queued`), el("span", { className: "health-pill-sub tabular-nums" }, `DLQ: ${m.deadLetterCount}`)),
+        el("div", { className: "health-pill" }, el("span", { className: "health-pill-label" }, "Job Outcomes"), el("span", { className: "health-pill-value tabular-nums" }, `${m.jobOutcomes.completedCount} ok / ${m.jobOutcomes.failedCount} err`), el("span", { className: "health-pill-sub tabular-nums" }, `${m.jobOutcomes.dryRunCount} dry-run verified`)),
+    ];
+    grid.replaceChildren(...pills);
 }
 function renderSpotlight() {
     const wallet = state.wallets[0];
@@ -188,7 +207,7 @@ function renderSpotlight() {
         bnplBar.setAttribute("aria-valuenow", String(Math.round(wallet.bnplUtilizationPct)));
     }
     if (bnplFill) {
-        bnplFill.style.width = `${Math.min(100, Math.max(0, wallet.bnplUtilizationPct))}%`;
+        bnplFill.className = `progress-fill ${progressWidthClass(wallet.bnplUtilizationPct)}`;
     }
 }
 function renderKpis() {
@@ -196,57 +215,25 @@ function renderKpis() {
     if (!grid || !state.summary)
         return;
     grid.setAttribute("aria-busy", "false");
-    const cards = state.summary.kpis
-        .map((kpi) => {
+    const isDryRun = Boolean(state.summary.dryRun);
+    const cards = state.summary.kpis.map((kpi) => {
         const panelId = `kpi-panel-${kpi.kpiId}`;
-        return `
-        <article class="kpi-card" data-kpi-id="${escapeHtml(kpi.kpiId)}">
-          <div class="kpi-card-header">
-            <div class="kpi-title-wrap">
-              <span class="kpi-id">${escapeHtml(kpi.kpiId)}</span>
-              <h3 class="kpi-name">${escapeHtml(kpi.name)}</h3>
-            </div>
-            <button
-              type="button"
-              class="kpi-info-btn"
-              aria-expanded="false"
-              aria-controls="${escapeHtml(panelId)}"
-              aria-label="Inspect ${escapeHtml(kpi.kpiId)} definition, OpenAPI source, and owner"
-            >i</button>
-          </div>
-          <div class="kpi-value tabular-nums">${escapeHtml(kpi.formattedValue)}</div>
-          <div class="kpi-delta-row">
-            <span class="kpi-delta-text">${escapeHtml(kpi.deltaLabel)}</span>
-            ${renderStatusBadge(kpi.status)}
-          </div>
-          <div id="${escapeHtml(panelId)}" class="kpi-disclosure" hidden>
-            <div><strong>Definition:</strong> ${escapeHtml(kpi.definition)}</div>
-            <div><strong>Data Source:</strong> <code>${escapeHtml(kpi.dataSource)}</code></div>
-            <div><strong>Owner:</strong> ${escapeHtml(kpi.owner)}</div>
-            <div><strong>Target Band:</strong> ${escapeHtml(kpi.targetBand)}</div>
-          </div>
-          <div class="kpi-footer">
-            <span>Updated ${escapeHtml(kpi.updatedAtUtc)}</span>
-            ${renderStatusBadge(state.summary?.dryRun ? "WARN" : "OK", state.summary?.dryRun ? "DRY-RUN" : "LIVE")}
-          </div>
-        </article>
-      `;
-    })
-        .join("");
-    grid.innerHTML = cards;
-    grid.querySelectorAll(".kpi-info-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const targetId = btn.getAttribute("aria-controls");
-            if (!targetId)
-                return;
-            const panel = document.getElementById(targetId);
-            if (!panel)
-                return;
-            const expanded = btn.getAttribute("aria-expanded") === "true";
-            btn.setAttribute("aria-expanded", String(!expanded));
-            panel.hidden = expanded;
+        const disclosure = el("div", { id: panelId, className: "kpi-disclosure", hidden: true }, el("div", undefined, el("strong", undefined, "Definition: "), kpi.definition), el("div", undefined, el("strong", undefined, "Data Source: "), el("code", undefined, kpi.dataSource)), el("div", undefined, el("strong", undefined, "Owner: "), kpi.owner), el("div", undefined, el("strong", undefined, "Target Band: "), kpi.targetBand));
+        const infoBtn = el("button", {
+            type: "button",
+            className: "kpi-info-btn",
+            "aria-expanded": "false",
+            "aria-controls": panelId,
+            "aria-label": `Inspect ${kpi.kpiId} definition, OpenAPI source, and owner`,
+        }, "i");
+        infoBtn.addEventListener("click", () => {
+            const expanded = infoBtn.getAttribute("aria-expanded") === "true";
+            infoBtn.setAttribute("aria-expanded", String(!expanded));
+            disclosure.hidden = expanded;
         });
+        return el("article", { className: "kpi-card", "data-kpi-id": kpi.kpiId }, el("div", { className: "kpi-card-header" }, el("div", { className: "kpi-title-wrap" }, el("span", { className: "kpi-id" }, kpi.kpiId), el("h3", { className: "kpi-name" }, kpi.name)), infoBtn), el("div", { className: "kpi-value tabular-nums" }, kpi.formattedValue), el("div", { className: "kpi-delta-row" }, el("span", { className: "kpi-delta-text" }, kpi.deltaLabel), buildStatusBadge(kpi.status)), disclosure, el("div", { className: "kpi-footer" }, el("span", undefined, `Updated ${kpi.updatedAtUtc}`), buildStatusBadge(isDryRun ? "WARN" : "OK", isDryRun ? "DRY-RUN" : "LIVE")));
     });
+    grid.replaceChildren(...cards);
 }
 function renderOffers() {
     const container = document.getElementById("offers-collection");
@@ -263,77 +250,35 @@ function renderOffers() {
         ? state.offers
         : state.offers.filter((o) => o.status === state.offerFilter);
     if (filtered.length === 0) {
-        container.innerHTML = `<div class="empty-state">No credit offers match the selected status filter.</div>`;
+        container.replaceChildren(el("div", { className: "empty-state" }, "No credit offers match the selected status filter."));
         return;
     }
-    const desktopRows = filtered
-        .map((o) => {
-        const actionHtml = o.status === "AWAIT_HUMAN"
-            ? `<button type="button" class="btn btn-primary open-hitl-btn" data-approval-id="${escapeHtml(o.approvalId)}">Review &amp; Accept Offer</button>`
-            : `<span class="meta-text">Decided by ${escapeHtml(o.decidedBy ?? "human")}</span>`;
-        return `
-        <tr>
-          <td><strong>${escapeHtml(o.offerId)}</strong><br /><span class="meta-text">${escapeHtml(o.approvalId)}</span></td>
-          <td>${escapeHtml(o.customerRef)}<br /><span class="meta-text">${escapeHtml(o.lenderName)}</span></td>
-          <td class="tabular-nums">${formatAed(o.offerAmountAed)}<br /><span class="meta-text">Total ${formatAed(o.totalRepayableAed)}</span></td>
-          <td class="tabular-nums">${o.termMonths} mo · ${o.aprPct.toFixed(1)}% APR</td>
-          <td>${renderStatusBadge(o.status)}</td>
-          <td>${actionHtml}</td>
-        </tr>
-      `;
-    })
-        .join("");
-    const mobileCards = filtered
-        .map((o) => {
-        const actionHtml = o.status === "AWAIT_HUMAN"
-            ? `<button type="button" class="btn btn-primary open-hitl-btn" data-approval-id="${escapeHtml(o.approvalId)}">Review &amp; Human Accept Offer</button>`
-            : `<p class="meta-text">Decision recorded by ${escapeHtml(o.decidedBy ?? "human")} (${escapeHtml(o.decisionReason ?? "")})</p>`;
-        return `
-        <article class="mobile-record-card">
-          <div class="mobile-record-head">
-            <div>
-              <h3 class="card-title">${escapeHtml(o.offerId)} · ${formatAed(o.offerAmountAed)}</h3>
-              <p class="meta-text">${escapeHtml(o.lenderName)} · ${escapeHtml(o.customerRef)}</p>
-            </div>
-            ${renderStatusBadge(o.status)}
-          </div>
-          <dl class="mobile-record-dl">
-            <div><dt>Schedule</dt><dd class="tabular-nums">${o.termMonths}× ${formatAed(o.monthlyInstalmentAed)}</dd></div>
-            <div><dt>Total Repayable</dt><dd class="tabular-nums">${formatAed(o.totalRepayableAed)} (${o.aprPct.toFixed(1)}% APR)</dd></div>
-            <div><dt>KFS Disclosure</dt><dd>${o.kfsDisclosed ? "Disclosed" : "Pending"}</dd></div>
-            <div><dt>Mandate</dt><dd>${escapeHtml(o.mandateId)}</dd></div>
-          </dl>
-          ${actionHtml}
-        </article>
-      `;
-    })
-        .join("");
-    container.innerHTML = `
-    <div class="desktop-table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th scope="col">Offer / Approval</th>
-            <th scope="col">Customer &amp; Lender</th>
-            <th scope="col">Principal &amp; Total</th>
-            <th scope="col">Term &amp; APR</th>
-            <th scope="col">Gate Status</th>
-            <th scope="col">Action</th>
-          </tr>
-        </thead>
-        <tbody>${desktopRows}</tbody>
-      </table>
-    </div>
-    <div class="mobile-card-list">${mobileCards}</div>
-  `;
-    container.querySelectorAll(".open-hitl-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const approvalId = btn.dataset.approvalId;
-            if (approvalId) {
-                openHitlDrawer(approvalId, btn);
-            }
-        });
+    const desktopRows = filtered.map((o) => {
+        let actionNode;
+        if (o.status === "AWAIT_HUMAN") {
+            const btn = el("button", { type: "button", className: "btn btn-primary open-hitl-btn", "data-approval-id": o.approvalId }, "Review & Accept Offer");
+            btn.addEventListener("click", () => openHitlDrawer(o.approvalId, btn));
+            actionNode = btn;
+        }
+        else {
+            actionNode = el("span", { className: "meta-text" }, `Decided by ${o.decidedBy ?? "human"}`);
+        }
+        return el("tr", undefined, el("td", undefined, el("strong", undefined, o.offerId), el("br"), el("span", { className: "meta-text" }, o.approvalId)), el("td", undefined, o.customerRef, el("br"), el("span", { className: "meta-text" }, o.lenderName)), el("td", { className: "tabular-nums" }, formatAed(o.offerAmountAed), el("br"), el("span", { className: "meta-text" }, `Total ${formatAed(o.totalRepayableAed)}`)), el("td", { className: "tabular-nums" }, `${o.termMonths} mo · ${o.aprPct.toFixed(1)}% APR`), el("td", undefined, buildStatusBadge(o.status)), el("td", undefined, actionNode));
     });
+    const desktopTable = el("div", { className: "desktop-table-wrap" }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Offer / Approval"), el("th", { scope: "col" }, "Customer & Lender"), el("th", { scope: "col" }, "Principal & Total"), el("th", { scope: "col" }, "Term & APR"), el("th", { scope: "col" }, "Gate Status"), el("th", { scope: "col" }, "Action"))), el("tbody", undefined, ...desktopRows)));
+    const mobileCards = filtered.map((o) => {
+        let actionNode;
+        if (o.status === "AWAIT_HUMAN") {
+            const btn = el("button", { type: "button", className: "btn btn-primary open-hitl-btn", "data-approval-id": o.approvalId }, "Review & Human Accept Offer");
+            btn.addEventListener("click", () => openHitlDrawer(o.approvalId, btn));
+            actionNode = btn;
+        }
+        else {
+            actionNode = el("p", { className: "meta-text" }, `Decision recorded by ${o.decidedBy ?? "human"} (${o.decisionReason ?? ""})`);
+        }
+        return el("article", { className: "mobile-record-card" }, el("div", { className: "mobile-record-head" }, el("div", undefined, el("h3", { className: "card-title" }, `${o.offerId} · ${formatAed(o.offerAmountAed)}`), el("p", { className: "meta-text" }, `${o.lenderName} · ${o.customerRef}`)), buildStatusBadge(o.status)), el("dl", { className: "mobile-record-dl" }, buildDetailPair("Schedule", `${o.termMonths}× ${formatAed(o.monthlyInstalmentAed)}`, "tabular-nums"), buildDetailPair("Total Repayable", `${formatAed(o.totalRepayableAed)} (${o.aprPct.toFixed(1)}% APR)`, "tabular-nums"), buildDetailPair("KFS Disclosure", o.kfsDisclosed ? "Disclosed" : "Pending"), buildDetailPair("Mandate", o.mandateId)), actionNode);
+    });
+    container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
 }
 function renderWallets() {
     const container = document.getElementById("wallets-collection");
@@ -343,66 +288,13 @@ function renderWallets() {
         ? state.wallets
         : state.wallets.filter((w) => w.status === state.walletFilter);
     if (filtered.length === 0) {
-        container.innerHTML = `<div class="empty-state">No wallets match the selected filter.</div>`;
+        container.replaceChildren(el("div", { className: "empty-state" }, "No wallets match the selected filter."));
         return;
     }
-    const desktopRows = filtered
-        .map((w) => `
-      <tr>
-        <td><strong>${escapeHtml(w.walletId)}</strong><br /><span class="meta-text">${escapeHtml(w.customerRef)}</span></td>
-        <td class="tabular-nums">${formatAed(w.balanceAed)}</td>
-        <td class="tabular-nums">${formatAed(w.topUpsTotalAed)}<br /><span class="meta-text">Checkout ${formatAed(w.checkoutTotalAed)}</span></td>
-        <td>
-          <div class="progress-numeric tabular-nums">${w.bnplUtilizationPct.toFixed(1)}% (${formatAed(w.bnplUtilizedAed)} / ${formatAed(w.bnplGrantedLimitAed)})</div>
-          <div class="progress-track" role="progressbar" aria-label="BNPL utilisation for ${escapeHtml(w.walletId)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(w.bnplUtilizationPct)}">
-            <div class="progress-fill" style="width: ${Math.min(100, w.bnplUtilizationPct)}%"></div>
-          </div>
-        </td>
-        <td class="tabular-nums">${formatAed(w.cashbackBalanceAed)}</td>
-        <td>${renderStatusBadge(w.status)}</td>
-      </tr>
-    `)
-        .join("");
-    const mobileCards = filtered
-        .map((w) => `
-      <article class="mobile-record-card">
-        <div class="mobile-record-head">
-          <div>
-            <h3 class="card-title">${escapeHtml(w.walletId)} · ${escapeHtml(w.customerRef)}</h3>
-            <p class="meta-text">Next instalment ${formatAed(w.nextInstalmentAed)} · ${escapeHtml(w.nextInstalmentDueDate)}</p>
-          </div>
-          ${renderStatusBadge(w.status)}
-        </div>
-        <dl class="mobile-record-dl">
-          <div><dt>Wallet Balance</dt><dd class="tabular-nums">${formatAed(w.balanceAed)}</dd></div>
-          <div><dt>Top-Ups Total</dt><dd class="tabular-nums">${formatAed(w.topUpsTotalAed)}</dd></div>
-          <div><dt>Cashback</dt><dd class="tabular-nums">${formatAed(w.cashbackBalanceAed)}</dd></div>
-          <div><dt>BNPL Utilised</dt><dd class="tabular-nums">${w.bnplUtilizationPct.toFixed(1)}%</dd></div>
-        </dl>
-        <div class="progress-track" role="progressbar" aria-label="BNPL utilisation for ${escapeHtml(w.walletId)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(w.bnplUtilizationPct)}">
-          <div class="progress-fill" style="width: ${Math.min(100, w.bnplUtilizationPct)}%"></div>
-        </div>
-      </article>
-    `)
-        .join("");
-    container.innerHTML = `
-    <div class="desktop-table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th scope="col">Wallet &amp; Customer</th>
-            <th scope="col">Balance</th>
-            <th scope="col">Top-Ups &amp; Checkout</th>
-            <th scope="col">BNPL Limit Utilisation</th>
-            <th scope="col">Cashback</th>
-            <th scope="col">Status</th>
-          </tr>
-        </thead>
-        <tbody>${desktopRows}</tbody>
-      </table>
-    </div>
-    <div class="mobile-card-list">${mobileCards}</div>
-  `;
+    const desktopRows = filtered.map((w) => el("tr", undefined, el("td", undefined, el("strong", undefined, w.walletId), el("br"), el("span", { className: "meta-text" }, w.customerRef)), el("td", { className: "tabular-nums" }, formatAed(w.balanceAed)), el("td", { className: "tabular-nums" }, formatAed(w.topUpsTotalAed), el("br"), el("span", { className: "meta-text" }, `Checkout ${formatAed(w.checkoutTotalAed)}`)), el("td", undefined, el("div", { className: "progress-numeric tabular-nums" }, `${w.bnplUtilizationPct.toFixed(1)}% (${formatAed(w.bnplUtilizedAed)} / ${formatAed(w.bnplGrantedLimitAed)})`), buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`)), el("td", { className: "tabular-nums" }, formatAed(w.cashbackBalanceAed)), el("td", undefined, buildStatusBadge(w.status))));
+    const desktopTable = el("div", { className: "desktop-table-wrap" }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Wallet & Customer"), el("th", { scope: "col" }, "Balance"), el("th", { scope: "col" }, "Top-Ups & Checkout"), el("th", { scope: "col" }, "BNPL Limit Utilisation"), el("th", { scope: "col" }, "Cashback"), el("th", { scope: "col" }, "Status"))), el("tbody", undefined, ...desktopRows)));
+    const mobileCards = filtered.map((w) => el("article", { className: "mobile-record-card" }, el("div", { className: "mobile-record-head" }, el("div", undefined, el("h3", { className: "card-title" }, `${w.walletId} · ${w.customerRef}`), el("p", { className: "meta-text" }, `Next instalment ${formatAed(w.nextInstalmentAed)} · ${w.nextInstalmentDueDate}`)), buildStatusBadge(w.status)), el("dl", { className: "mobile-record-dl" }, buildDetailPair("Wallet Balance", formatAed(w.balanceAed), "tabular-nums"), buildDetailPair("Top-Ups Total", formatAed(w.topUpsTotalAed), "tabular-nums"), buildDetailPair("Cashback", formatAed(w.cashbackBalanceAed), "tabular-nums"), buildDetailPair("BNPL Utilised", `${w.bnplUtilizationPct.toFixed(1)}%`, "tabular-nums")), buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`)));
+    container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
 }
 function renderLoans() {
     const container = document.getElementById("loans-collection");
@@ -412,58 +304,13 @@ function renderLoans() {
         ? state.loans
         : state.loans.filter((l) => l.status === state.loanFilter);
     if (filtered.length === 0) {
-        container.innerHTML = `<div class="empty-state">No loans match the selected status filter.</div>`;
+        container.replaceChildren(el("div", { className: "empty-state" }, "No loans match the selected status filter."));
         return;
     }
-    const desktopRows = filtered
-        .map((l) => `
-      <tr>
-        <td><strong>${escapeHtml(l.loanId)}</strong><br /><span class="meta-text">${escapeHtml(l.customerRef)}</span></td>
-        <td>${escapeHtml(l.lenderName)}</td>
-        <td class="tabular-nums">${formatAed(l.principalAed)}<br /><span class="meta-text">${l.aprPct.toFixed(1)}% APR</span></td>
-        <td class="tabular-nums">${l.paidInstalments} / ${l.totalInstalments} paid<br /><span class="meta-text">${formatAed(l.monthlyInstalmentAed)}/mo</span></td>
-        <td>${renderStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.delinquencyBucket} (${l.daysPastDue}d)` : "CURRENT")}</td>
-        <td>${renderStatusBadge(l.status)}</td>
-      </tr>
-    `)
-        .join("");
-    const mobileCards = filtered
-        .map((l) => `
-      <article class="mobile-record-card">
-        <div class="mobile-record-head">
-          <div>
-            <h3 class="card-title">${escapeHtml(l.loanId)} · ${formatAed(l.principalAed)}</h3>
-            <p class="meta-text">${escapeHtml(l.lenderName)} · ${escapeHtml(l.customerRef)}</p>
-          </div>
-          ${renderStatusBadge(l.status)}
-        </div>
-        <dl class="mobile-record-dl">
-          <div><dt>Instalments</dt><dd class="tabular-nums">${l.paidInstalments} / ${l.totalInstalments} paid</dd></div>
-          <div><dt>Monthly</dt><dd class="tabular-nums">${formatAed(l.monthlyInstalmentAed)}</dd></div>
-          <div><dt>APR</dt><dd class="tabular-nums">${l.aprPct.toFixed(1)}%</dd></div>
-          <div><dt>Delinquency</dt><dd>${renderStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.daysPastDue}d DPD` : "CURRENT")}</dd></div>
-        </dl>
-      </article>
-    `)
-        .join("");
-    container.innerHTML = `
-    <div class="desktop-table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th scope="col">Loan &amp; Customer</th>
-            <th scope="col">Lender</th>
-            <th scope="col">Principal &amp; APR</th>
-            <th scope="col">Instalments</th>
-            <th scope="col">Delinquency</th>
-            <th scope="col">Status</th>
-          </tr>
-        </thead>
-        <tbody>${desktopRows}</tbody>
-      </table>
-    </div>
-    <div class="mobile-card-list">${mobileCards}</div>
-  `;
+    const desktopRows = filtered.map((l) => el("tr", undefined, el("td", undefined, el("strong", undefined, l.loanId), el("br"), el("span", { className: "meta-text" }, l.customerRef)), el("td", undefined, l.lenderName), el("td", { className: "tabular-nums" }, formatAed(l.principalAed), el("br"), el("span", { className: "meta-text" }, `${l.aprPct.toFixed(1)}% APR`)), el("td", { className: "tabular-nums" }, `${l.paidInstalments} / ${l.totalInstalments} paid`, el("br"), el("span", { className: "meta-text" }, `${formatAed(l.monthlyInstalmentAed)}/mo`)), el("td", undefined, buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.delinquencyBucket} (${l.daysPastDue}d)` : "CURRENT")), el("td", undefined, buildStatusBadge(l.status))));
+    const desktopTable = el("div", { className: "desktop-table-wrap" }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Loan & Customer"), el("th", { scope: "col" }, "Lender"), el("th", { scope: "col" }, "Principal & APR"), el("th", { scope: "col" }, "Instalments"), el("th", { scope: "col" }, "Delinquency"), el("th", { scope: "col" }, "Status"))), el("tbody", undefined, ...desktopRows)));
+    const mobileCards = filtered.map((l) => el("article", { className: "mobile-record-card" }, el("div", { className: "mobile-record-head" }, el("div", undefined, el("h3", { className: "card-title" }, `${l.loanId} · ${formatAed(l.principalAed)}`), el("p", { className: "meta-text" }, `${l.lenderName} · ${l.customerRef}`)), buildStatusBadge(l.status)), el("dl", { className: "mobile-record-dl" }, buildDetailPair("Instalments", `${l.paidInstalments} / ${l.totalInstalments} paid`, "tabular-nums"), buildDetailPair("Monthly", formatAed(l.monthlyInstalmentAed), "tabular-nums"), buildDetailPair("APR", `${l.aprPct.toFixed(1)}%`, "tabular-nums"), buildDetailPair("Delinquency", buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.daysPastDue}d DPD` : "CURRENT")))));
+    container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
 }
 function updateVisibleSections() {
     const kpiSec = document.getElementById("section-kpis");
@@ -515,20 +362,10 @@ function openHitlDrawer(approvalId, trigger) {
     if (phraseInput)
         phraseInput.value = "";
     if (reviewerInput)
-        reviewerInput.value = `borrower-${offer.customerRef}`;
-    summaryEl.innerHTML = `
-    <div><dt>Offer / Approval</dt><dd>${escapeHtml(offer.offerId)} (${escapeHtml(offer.approvalId)})</dd></div>
-    <div><dt>Lender</dt><dd>${escapeHtml(offer.lenderName)}</dd></div>
-    <div><dt>Principal</dt><dd class="tabular-nums">${formatAed(offer.offerAmountAed)}</dd></div>
-    <div><dt>APR &amp; Fees</dt><dd class="tabular-nums">${offer.aprPct.toFixed(1)}% · ${formatAed(offer.feeTotalAed)}</dd></div>
-    <div><dt>Total Repayable</dt><dd class="tabular-nums">${formatAed(offer.totalRepayableAed)}</dd></div>
-    <div><dt>Monthly Instalment</dt><dd class="tabular-nums">${offer.termMonths}× ${formatAed(offer.monthlyInstalmentAed)}</dd></div>
-    <div><dt>Mandate ID</dt><dd>${escapeHtml(offer.mandateId)}</dd></div>
-    <div><dt>traceparent</dt><dd>${escapeHtml(offer.traceparent.slice(0, 26))}…</dd></div>
-  `;
-    scheduleEl.innerHTML = offer.instalmentPreview
-        .map((item) => `<li><span>Instalment #${item.instalmentNumber} · ${escapeHtml(item.dueDate)}</span><strong class="tabular-nums">${formatAed(item.amountAed)}</strong></li>`)
-        .join("");
+        reviewerInput.value = VERIFIED_SESSION_SUBJECT;
+    summaryEl.replaceChildren(buildDetailPair("Offer / Approval", `${offer.offerId} (${offer.approvalId})`), buildDetailPair("Lender", offer.lenderName), buildDetailPair("Principal", formatAed(offer.offerAmountAed), "tabular-nums"), buildDetailPair("APR & Fees", `${offer.aprPct.toFixed(1)}% · ${formatAed(offer.feeTotalAed)}`, "tabular-nums"), buildDetailPair("Total Repayable", formatAed(offer.totalRepayableAed), "tabular-nums"), buildDetailPair("Monthly Instalment", `${offer.termMonths}× ${formatAed(offer.monthlyInstalmentAed)}`, "tabular-nums"), buildDetailPair("Mandate ID", offer.mandateId), buildDetailPair("traceparent", `${offer.traceparent.slice(0, 26)}…`));
+    const scheduleItems = offer.instalmentPreview.map((item) => el("li", undefined, el("span", undefined, `Instalment #${item.instalmentNumber} · ${item.dueDate}`), el("strong", { className: "tabular-nums" }, formatAed(item.amountAed))));
+    scheduleEl.replaceChildren(...scheduleItems);
     backdrop.hidden = false;
     document.getElementById("drawer-close-btn")?.focus();
     announce(`Opened human credit offer acceptance drawer for ${offer.offerId}.`);
@@ -547,13 +384,12 @@ async function submitHitlDecision(decision) {
         return;
     const kfsCheckbox = document.getElementById("kfs-checkbox");
     const phraseInput = document.getElementById("confirmation-phrase-input");
-    const reviewerInput = document.getElementById("reviewer-id-input");
     const reasonInput = document.getElementById("decision-reason-input");
     const errorEl = document.getElementById("drawer-error-alert");
     const payload = {
         decision,
         confirmationPhrase: phraseInput?.value.trim() ?? "",
-        reviewerId: reviewerInput?.value.trim() ?? "",
+        reviewerId: VERIFIED_SESSION_SUBJECT,
         kfsAcknowledged: Boolean(kfsCheckbox?.checked),
         reason: reasonInput?.value.trim() ?? "",
     };

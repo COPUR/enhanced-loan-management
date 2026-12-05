@@ -4,5 +4,6 @@ public enum LoanStatus {
     ACTIVE,
     PENDING_HITL,
     DELINQUENT,
-    CLOSED
+    CLOSED,
+    DECLINED
 }
