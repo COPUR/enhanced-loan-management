@@ -270,9 +270,18 @@ async function main() {
   assert.ok(discRes.json.effectiveAprBps > 0, `Expected positive effectiveAprBps, got ${discRes.json.effectiveAprBps}`);
   assert.ok(discRes.json.bsmvMinor > 0, `Expected positive bsmvMinor, got ${discRes.json.bsmvMinor}`);
   assert.ok(discRes.json.kkdfMinor > 0, `Expected positive kkdfMinor, got ${discRes.json.kkdfMinor}`);
+  assert.equal(discRes.json.withdrawalRightsDays, 14, "Expected 14-day Law-6502 withdrawalRightsDays");
   const expectedTotal =
     principalMinor + discRes.json.baseInterestMinor + discRes.json.bsmvMinor + discRes.json.kkdfMinor;
   assert.equal(discRes.json.totalRepaymentMinor, expectedTotal, "Disclosure totalRepaymentMinor mismatch");
+  const discGetRes = await dpopFetch(
+    keyPair,
+    accessToken,
+    "GET",
+    `/api/v1/credit-compliance/disclosures/${discRes.json.disclosureId}`,
+  );
+  assert.equal(discGetRes.status, 200, `Get disclosure failed: ${discGetRes.status} ${discGetRes.text}`);
+  assert.equal(discGetRes.json.withdrawalRightsDays, 14);
   results.push("step4c_apr_bsmv_kkdf_disclosure: PASS");
 
   // 4d. Disburse consumer loan & verify loan instalment schedule (<=12, sum == totalRepaymentMinor)

@@ -76,14 +76,14 @@ public class LendWalletLoanService {
                     "KYC verification required before opening wallet for " + req.customerRef());
         }
 
+        String effectiveTenant = effectiveTenant(tenantId);
         String hash = sha256("OPEN_WALLET|" + req.walletId() + "|" + req.customerRef() + "|" + req.currency());
-        Optional<WalletView> replay = findIdempotent(idempotencyKey, hash, WalletView.class);
+        Optional<WalletView> replay = findIdempotent(effectiveTenant, idempotencyKey, hash, WalletView.class);
         if (replay.isPresent()) {
             return replay.get();
         }
 
         Timestamp now = Timestamp.from(Instant.now());
-        String effectiveTenant = tenantId != null ? tenantId : AuthenticatedCaller.DEFAULT_TENANT;
         jdbcTemplate.update("""
                 INSERT INTO lend_wallets (
                     wallet_id, tenant_id, customer_ref, status, balance_minor_units, currency,
@@ -96,7 +96,7 @@ public class LendWalletLoanService {
                 req.currency(), java.sql.Date.valueOf(LocalDate.now().plusDays(30)), now);
 
         WalletView view = new WalletView(req.walletId(), req.customerRef(), req.currency(), 0L, WalletStatus.ACTIVE.name());
-        saveIdempotent(idempotencyKey, hash, view);
+        saveIdempotent(effectiveTenant, idempotencyKey, hash, view);
         publishEvent("evt.acc.account.v1", effectiveTenant, req.walletId(), traceparent,
                 "{\"walletId\":\"" + req.walletId() + "\",\"customerRef\":\"" + req.customerRef() + "\"}");
         return view;
@@ -144,13 +144,14 @@ public class LendWalletLoanService {
         if (req.amountMinor() <= 0) {
             throw new WalletDomainException(400, "INVALID_AMOUNT", "Top-up amount must be positive");
         }
+        String effectiveTenant = effectiveTenant(tenantId);
         String hash = sha256("TOP_UP|" + walletId + "|" + req.amountMinor() + "|" + req.currency());
-        Optional<WalletTxnView> replay = findIdempotent(idempotencyKey, hash, WalletTxnView.class);
+        WalletView wallet = getWalletForUpdate(walletId);
+        Optional<WalletTxnView> replay = findIdempotent(effectiveTenant, idempotencyKey, hash, WalletTxnView.class);
         if (replay.isPresent()) {
             return replay.get();
         }
 
-        WalletView wallet = getWalletForUpdate(walletId);
         long newBalance = wallet.balanceMinor() + req.amountMinor();
         jdbcTemplate.update("""
                 UPDATE lend_wallets
@@ -159,8 +160,8 @@ public class LendWalletLoanService {
                 """, newBalance, req.amountMinor() / 100.0, Timestamp.from(Instant.now()), walletId);
 
         WalletTxnView view = new WalletTxnView(walletId, "TOP_UP", req.amountMinor(), newBalance, wallet.currency());
-        saveIdempotent(idempotencyKey, hash, view);
-        publishEvent("evt.wallet.topped-up.v1", tenantId, walletId, traceparent,
+        saveIdempotent(effectiveTenant, idempotencyKey, hash, view);
+        publishEvent("evt.wallet.topped-up.v1", effectiveTenant, walletId, traceparent,
                 "{\"walletId\":\"" + walletId + "\",\"amountMinor\":" + req.amountMinor() + "}");
         return view;
     }
@@ -175,13 +176,14 @@ public class LendWalletLoanService {
         if (req.amountMinor() <= 0) {
             throw new WalletDomainException(400, "INVALID_AMOUNT", "Checkout amount must be positive");
         }
+        String effectiveTenant = effectiveTenant(tenantId);
         String hash = sha256("CHECKOUT|" + walletId + "|" + req.orderId() + "|" + req.amountMinor());
-        Optional<WalletTxnView> replay = findIdempotent(idempotencyKey, hash, WalletTxnView.class);
+        WalletView wallet = getWalletForUpdate(walletId);
+        Optional<WalletTxnView> replay = findIdempotent(effectiveTenant, idempotencyKey, hash, WalletTxnView.class);
         if (replay.isPresent()) {
             return replay.get();
         }
 
-        WalletView wallet = getWalletForUpdate(walletId);
         if (wallet.balanceMinor() < req.amountMinor()) {
             throw new WalletDomainException(422, "insufficient-funds", "Insufficient wallet balance for checkout");
         }
@@ -198,8 +200,8 @@ public class LendWalletLoanService {
                 """, req.orderId(), walletId, req.amountMinor(), req.currency());
 
         WalletTxnView view = new WalletTxnView(walletId, "CHECKOUT", req.amountMinor(), newBalance, wallet.currency());
-        saveIdempotent(idempotencyKey, hash, view);
-        publishEvent("evt.wallet.debited.v1", tenantId, walletId, traceparent,
+        saveIdempotent(effectiveTenant, idempotencyKey, hash, view);
+        publishEvent("evt.wallet.debited.v1", effectiveTenant, walletId, traceparent,
                 "{\"walletId\":\"" + walletId + "\",\"orderId\":\"" + req.orderId() + "\"}");
         return view;
     }
@@ -214,14 +216,16 @@ public class LendWalletLoanService {
         if (req.amountMinor() <= 0) {
             throw new WalletDomainException(400, "INVALID_AMOUNT", "Refund amount must be positive");
         }
+        String effectiveTenant = effectiveTenant(tenantId);
         String hash = sha256("REFUND|" + walletId + "|" + req.orderId() + "|" + req.amountMinor());
-        Optional<WalletTxnView> replay = findIdempotent(idempotencyKey, hash, WalletTxnView.class);
+        WalletView wallet = getWalletForUpdate(walletId);
+        Optional<WalletTxnView> replay = findIdempotent(effectiveTenant, idempotencyKey, hash, WalletTxnView.class);
         if (replay.isPresent()) {
             return replay.get();
         }
 
         List<long[]> orderRows = jdbcTemplate.query(
-                "SELECT paid_minor_units, refunded_minor_units FROM lend_wallet_orders WHERE order_id = ? AND wallet_id = ?",
+                "SELECT paid_minor_units, refunded_minor_units FROM lend_wallet_orders WHERE order_id = ? AND wallet_id = ? FOR UPDATE",
                 (rs, rowNum) -> new long[]{rs.getLong(1), rs.getLong(2)},
                 req.orderId(), walletId);
         if (orderRows.isEmpty()) {
@@ -233,7 +237,6 @@ public class LendWalletLoanService {
             throw new WalletDomainException(422, "EXCESSIVE_REFUND", "Refund exceeds original paid amount");
         }
 
-        WalletView wallet = getWalletForUpdate(walletId);
         long newBalance = wallet.balanceMinor() + req.amountMinor();
         jdbcTemplate.update(
                 "UPDATE lend_wallet_orders SET refunded_minor_units = refunded_minor_units + ? WHERE order_id = ?",
@@ -245,8 +248,8 @@ public class LendWalletLoanService {
                 """, newBalance, req.amountMinor() / 100.0, Timestamp.from(Instant.now()), walletId);
 
         WalletTxnView view = new WalletTxnView(walletId, "REFUND", req.amountMinor(), newBalance, wallet.currency());
-        saveIdempotent(idempotencyKey, hash, view);
-        publishEvent("evt.wallet.refunded.v1", tenantId, walletId, traceparent,
+        saveIdempotent(effectiveTenant, idempotencyKey, hash, view);
+        publishEvent("evt.wallet.refunded.v1", effectiveTenant, walletId, traceparent,
                 "{\"walletId\":\"" + walletId + "\",\"orderId\":\"" + req.orderId() + "\"}");
         return view;
     }
@@ -261,9 +264,10 @@ public class LendWalletLoanService {
             throw new WalletDomainException(422, "INVALID_LOAN_TERMS",
                     "Principal must be positive and termMonths between 1 and 12");
         }
+        String effectiveTenant = effectiveTenant(tenantId);
         String hash = sha256("DISC|" + req.offerRef() + "|" + req.customerRef() + "|" + req.principalMinor()
                 + "|" + req.termMonths() + "|" + req.monthlyRateBps());
-        Optional<DisclosureView> replay = findIdempotent(idempotencyKey, hash, DisclosureView.class);
+        Optional<DisclosureView> replay = findIdempotent(effectiveTenant, idempotencyKey, hash, DisclosureView.class);
         if (replay.isPresent()) {
             return replay.get();
         }
@@ -291,8 +295,8 @@ public class LendWalletLoanService {
         DisclosureView view = new DisclosureView(
                 disclosureId, req.offerRef(), req.customerRef(), req.currency(),
                 req.principalMinor(), baseInterest, bsmvMinor, kkdfMinor, totalRepayment, effectiveAprBps, 14);
-        saveIdempotent(idempotencyKey, hash, view);
-        publishEvent("evt.ln.pre-contract-disclosed.v1", tenantId, disclosureId, traceparent,
+        saveIdempotent(effectiveTenant, idempotencyKey, hash, view);
+        publishEvent("evt.ln.pre-contract-disclosed.v1", effectiveTenant, disclosureId, traceparent,
                 "{\"disclosureId\":\"" + disclosureId + "\",\"bsmvMinor\":" + bsmvMinor
                         + ",\"kkdfMinor\":" + kkdfMinor + ",\"effectiveAprBps\":" + effectiveAprBps + "}");
         return view;
@@ -330,30 +334,30 @@ public class LendWalletLoanService {
             throw new WalletDomainException(422, "INVALID_LOAN_TERMS",
                     "Principal must be positive and termMonths between 1 and 12");
         }
+        String effectiveTenant = effectiveTenant(tenantId);
         String hash = sha256("DISB|" + req.loanId() + "|" + req.offerRef() + "|" + req.walletId() + "|" + req.principalMinor());
-        Optional<LoanDisbursementView> replay = findIdempotent(idempotencyKey, hash, LoanDisbursementView.class);
+        WalletView wallet = getWalletForUpdate(req.walletId());
+        Optional<LoanDisbursementView> replay = findIdempotent(effectiveTenant, idempotencyKey, hash, LoanDisbursementView.class);
         if (replay.isPresent()) {
             return replay.get();
         }
 
         Integer discCount = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM lend_disclosures
-                WHERE offer_ref = ? AND customer_ref = ? AND principal_minor = ? AND term_months = ? AND monthly_rate_bps = ?
+                WHERE offer_ref = ? AND customer_ref = ? AND currency = ? AND principal_minor = ? AND term_months = ? AND monthly_rate_bps = ?
                 """,
-                Integer.class, req.offerRef(), req.customerRef(), req.principalMinor(), req.termMonths(), req.monthlyRateBps());
+                Integer.class, req.offerRef(), req.customerRef(), req.currency(), req.principalMinor(), req.termMonths(), req.monthlyRateBps());
         if (discCount == null || discCount == 0) {
             throw new WalletDomainException(422, "DISCLOSURE_REQUIRED",
                     "Pre-contract BSMV/KKDF disclosure with matching terms required before loan disbursement");
         }
 
-        WalletView wallet = getWalletForUpdate(req.walletId());
         long newBalance = wallet.balanceMinor() + req.principalMinor();
         long baseInterest = Math.round(req.principalMinor() * (req.monthlyRateBps() / 10_000.0) * req.termMonths());
         long bsmvMinor = Math.round(baseInterest * 0.15);
         long kkdfMinor = Math.round(baseInterest * 0.15);
         long totalRepayment = req.principalMinor() + baseInterest + bsmvMinor + kkdfMinor;
         double monthlyInstalment = Math.round((totalRepayment / 100.0 / req.termMonths()) * 100.0) / 100.0;
-        String effectiveTenant = tenantId != null ? tenantId : AuthenticatedCaller.DEFAULT_TENANT;
         Timestamp now = Timestamp.from(Instant.now());
 
         jdbcTemplate.update("""
@@ -380,7 +384,7 @@ public class LendWalletLoanService {
 
         LoanDisbursementView view = new LoanDisbursementView(
                 req.loanId(), req.walletId(), req.principalMinor(), totalRepayment, newBalance, LoanStatus.ACTIVE.name());
-        saveIdempotent(idempotencyKey, hash, view);
+        saveIdempotent(effectiveTenant, idempotencyKey, hash, view);
         publishEvent("evt.loan.disbursed.v1", effectiveTenant, req.loanId(), traceparent,
                 "{\"loanId\":\"" + req.loanId() + "\",\"walletId\":\"" + req.walletId() + "\"}");
         return view;
@@ -472,15 +476,27 @@ public class LendWalletLoanService {
                 false));
     }
 
-    private <T> Optional<T> findIdempotent(String key, String expectedHash, Class<T> type) {
+    private <T> Optional<T> findIdempotent(String tenantId, String key, String expectedHash, Class<T> type) {
         if (key == null || key.isBlank()) {
             return Optional.empty();
         }
+        String scopedKey = effectiveTenant(tenantId) + ":" + key;
         List<String[]> rows = jdbcTemplate.query(
-                "SELECT payload_hash, response_json FROM lend_idempotency WHERE idem_key = ?",
-                (rs, rowNum) -> new String[]{rs.getString(1), rs.getString(2)},
-                key);
+                "SELECT payload_hash, response_json, expires_at FROM lend_idempotency WHERE idem_key = ?",
+                (rs, rowNum) -> {
+                    Timestamp exp = rs.getTimestamp("expires_at");
+                    return new String[]{
+                            rs.getString(1),
+                            rs.getString(2),
+                            exp != null ? exp.toInstant().toString() : null
+                    };
+                },
+                scopedKey);
         if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        if (rows.get(0)[2] != null && Instant.parse(rows.get(0)[2]).isBefore(Instant.now())) {
+            jdbcTemplate.update("DELETE FROM lend_idempotency WHERE idem_key = ?", scopedKey);
             return Optional.empty();
         }
         String storedHash = rows.get(0)[0];
@@ -495,26 +511,38 @@ public class LendWalletLoanService {
         }
     }
 
-    private void saveIdempotent(String key, String hash, Object response) {
+    private void saveIdempotent(String tenantId, String key, String hash, Object response) {
         if (key == null || key.isBlank()) {
             return;
         }
+        String effectiveTenant = effectiveTenant(tenantId);
+        String scopedKey = effectiveTenant + ":" + key;
         try {
             String json = objectMapper.writeValueAsString(response);
             Instant now = Instant.now();
             String onConflict = SqlConflictSupport.isPostgreSql(jdbcTemplate) ? " ON CONFLICT (idem_key) DO NOTHING" : "";
-            jdbcTemplate.update("""
+            int inserted = jdbcTemplate.update("""
                     INSERT INTO lend_idempotency (idem_key, tenant_id, payload_hash, response_json, created_at, expires_at)
                     VALUES (?, ?, ?, ?, ?, ?)
-                    """ + onConflict, key, AuthenticatedCaller.DEFAULT_TENANT, hash, json, Timestamp.from(now), Timestamp.from(now.plus(IDEM_TTL)));
+                    """ + onConflict, scopedKey, effectiveTenant, hash, json, Timestamp.from(now), Timestamp.from(now.plus(IDEM_TTL)));
+            if (inserted == 0) {
+                throw new WalletDomainException(409, "IDEMPOTENCY_CONFLICT",
+                        "Concurrent duplicate Idempotency-Key detected: " + key);
+            }
             try {
-                redisTemplate.opsForValue().set(REDIS_IDEM_PREFIX + key, hash, IDEM_TTL);
+                redisTemplate.opsForValue().set(REDIS_IDEM_PREFIX + scopedKey, hash, IDEM_TTL);
             } catch (Exception ignored) {
                 // Postgres durability remains primary
             }
+        } catch (WalletDomainException ex) {
+            throw ex;
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to persist idempotency record", ex);
         }
+    }
+
+    private static String effectiveTenant(String tenantId) {
+        return (tenantId != null && !tenantId.isBlank()) ? tenantId : AuthenticatedCaller.DEFAULT_TENANT;
     }
 
     private static String sha256(String value) {

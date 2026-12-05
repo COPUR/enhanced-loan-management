@@ -16,10 +16,10 @@
     "step4e_bnpl_purchase_instalments: PASS",
     "step4f_reject_over_12_and_over_limit: PASS"
   ],
-  "walletId": "WL-LNJ1-bfcb06",
-  "limitId": "BNPL-LIM-FDE2BBB2",
-  "loanId": "LN-LNJ1-bfcb06",
-  "purchaseId": "BNPL-PUR-ABDDE084",
+  "walletId": "WL-LNJ1-cbde52",
+  "limitId": "BNPL-LIM-035E2703",
+  "loanId": "LN-LNJ1-cbde52",
+  "purchaseId": "BNPL-PUR-CB2B8005",
   "totalRepaymentMinor": 636500,
   "screenshot": "docs/evidence/lend-proof/ln-j1-ui-journey.png"
 }

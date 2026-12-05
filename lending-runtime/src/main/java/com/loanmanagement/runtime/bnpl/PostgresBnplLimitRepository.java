@@ -10,6 +10,7 @@ import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.sql.Timestamp;
 import java.util.List;
@@ -60,8 +61,11 @@ public class PostgresBnplLimitRepository implements BnplLimitRepository {
 
     @Override
     public Optional<MerchantBnplLimit> findById(BnplLimitId limitId) {
+        String sql = TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                ? "SELECT * FROM lend_bnpl_limits WHERE limit_id = ?"
+                : "SELECT * FROM lend_bnpl_limits WHERE limit_id = ? FOR UPDATE";
         List<MerchantBnplLimit> rows = jdbcTemplate.query(
-                "SELECT * FROM lend_bnpl_limits WHERE limit_id = ?",
+                sql,
                 (rs, rowNum) -> MerchantBnplLimit.rehydrate(
                         BnplLimitId.of(rs.getString("limit_id")),
                         rs.getString("customer_ref"),

@@ -160,8 +160,9 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function formatAed(amount: number): string {
-  return `AED ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function formatAed(amount: number, currency = "AED"): string {
+  const code = currency && currency.trim() ? currency.trim().toUpperCase() : "AED";
+  return `${code} ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function progressWidthClass(pct: number): string {
@@ -354,10 +355,10 @@ function renderSpotlight(): void {
     statusEl.className = `status-badge ${statusBadgeClass(wallet.status)}`;
     statusEl.textContent = `${badgeIcon(wallet.status)} ${wallet.status}`;
   }
-  if (balEl) balEl.textContent = formatAed(wallet.balanceAed);
-  if (nextEl) nextEl.textContent = `${formatAed(wallet.nextInstalmentAed)} · ${wallet.nextInstalmentDueDate}`;
+  if (balEl) balEl.textContent = formatAed(wallet.balanceAed, wallet.currency);
+  if (nextEl) nextEl.textContent = `${formatAed(wallet.nextInstalmentAed, wallet.currency)} · ${wallet.nextInstalmentDueDate}`;
   if (bnplText) {
-    bnplText.textContent = `${wallet.bnplUtilizationPct.toFixed(1)}% — ${formatAed(wallet.bnplUtilizedAed)} of ${formatAed(wallet.bnplGrantedLimitAed)}`;
+    bnplText.textContent = `${wallet.bnplUtilizationPct.toFixed(1)}% — ${formatAed(wallet.bnplUtilizedAed, wallet.currency)} of ${formatAed(wallet.bnplGrantedLimitAed, wallet.currency)}`;
   }
   if (bnplBar) {
     bnplBar.setAttribute("aria-valuenow", String(Math.round(wallet.bnplUtilizationPct)));
@@ -477,9 +478,9 @@ function renderOffers(): void {
       el(
         "td",
         { className: "tabular-nums" },
-        formatAed(o.offerAmountAed),
+        formatAed(o.offerAmountAed, o.currency),
         el("br"),
-        el("span", { className: "meta-text" }, `Total ${formatAed(o.totalRepayableAed)}`),
+        el("span", { className: "meta-text" }, `Total ${formatAed(o.totalRepayableAed, o.currency)}`),
       ),
       el("td", { className: "tabular-nums" }, `${o.termMonths} mo · ${o.aprPct.toFixed(1)}% APR`),
       el("td", undefined, buildStatusBadge(o.status)),
@@ -543,7 +544,7 @@ function renderOffers(): void {
         el(
           "div",
           undefined,
-          el("h3", { className: "card-title" }, `${o.offerId} · ${formatAed(o.offerAmountAed)}`),
+          el("h3", { className: "card-title" }, `${o.offerId} · ${formatAed(o.offerAmountAed, o.currency)}`),
           el("p", { className: "meta-text" }, `${o.lenderName} · ${o.customerRef}`),
         ),
         buildStatusBadge(o.status),
@@ -551,8 +552,8 @@ function renderOffers(): void {
       el(
         "dl",
         { className: "mobile-record-dl" },
-        buildDetailPair("Schedule", `${o.termMonths}× ${formatAed(o.monthlyInstalmentAed)}`, "tabular-nums"),
-        buildDetailPair("Total Repayable", `${formatAed(o.totalRepayableAed)} (${o.aprPct.toFixed(1)}% APR)`, "tabular-nums"),
+        buildDetailPair("Schedule", `${o.termMonths}× ${formatAed(o.monthlyInstalmentAed, o.currency)}`, "tabular-nums"),
+        buildDetailPair("Total Repayable", `${formatAed(o.totalRepayableAed, o.currency)} (${o.aprPct.toFixed(1)}% APR)`, "tabular-nums"),
         buildDetailPair("KFS Disclosure", o.kfsDisclosed ? "Disclosed" : "Pending"),
         buildDetailPair("Mandate", o.mandateId),
       ),
@@ -582,13 +583,13 @@ function renderWallets(): void {
       "tr",
       undefined,
       el("td", undefined, el("strong", undefined, w.walletId), el("br"), el("span", { className: "meta-text" }, w.customerRef)),
-      el("td", { className: "tabular-nums" }, formatAed(w.balanceAed)),
+      el("td", { className: "tabular-nums" }, formatAed(w.balanceAed, w.currency)),
       el(
         "td",
         { className: "tabular-nums" },
-        formatAed(w.topUpsTotalAed),
+        formatAed(w.topUpsTotalAed, w.currency),
         el("br"),
-        el("span", { className: "meta-text" }, `Checkout ${formatAed(w.checkoutTotalAed)}`),
+        el("span", { className: "meta-text" }, `Checkout ${formatAed(w.checkoutTotalAed, w.currency)}`),
       ),
       el(
         "td",
@@ -596,11 +597,11 @@ function renderWallets(): void {
         el(
           "div",
           { className: "progress-numeric tabular-nums" },
-          `${w.bnplUtilizationPct.toFixed(1)}% (${formatAed(w.bnplUtilizedAed)} / ${formatAed(w.bnplGrantedLimitAed)})`,
+          `${w.bnplUtilizationPct.toFixed(1)}% (${formatAed(w.bnplUtilizedAed, w.currency)} / ${formatAed(w.bnplGrantedLimitAed, w.currency)})`,
         ),
         buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`),
       ),
-      el("td", { className: "tabular-nums" }, formatAed(w.cashbackBalanceAed)),
+      el("td", { className: "tabular-nums" }, formatAed(w.cashbackBalanceAed, w.currency)),
       el("td", undefined, buildStatusBadge(w.status)),
     ),
   );
@@ -645,16 +646,16 @@ function renderWallets(): void {
           "div",
           undefined,
           el("h3", { className: "card-title" }, `${w.walletId} · ${w.customerRef}`),
-          el("p", { className: "meta-text" }, `Next instalment ${formatAed(w.nextInstalmentAed)} · ${w.nextInstalmentDueDate}`),
+          el("p", { className: "meta-text" }, `Next instalment ${formatAed(w.nextInstalmentAed, w.currency)} · ${w.nextInstalmentDueDate}`),
         ),
         buildStatusBadge(w.status),
       ),
       el(
         "dl",
         { className: "mobile-record-dl" },
-        buildDetailPair("Wallet Balance", formatAed(w.balanceAed), "tabular-nums"),
-        buildDetailPair("Top-Ups Total", formatAed(w.topUpsTotalAed), "tabular-nums"),
-        buildDetailPair("Cashback", formatAed(w.cashbackBalanceAed), "tabular-nums"),
+        buildDetailPair("Wallet Balance", formatAed(w.balanceAed, w.currency), "tabular-nums"),
+        buildDetailPair("Top-Ups Total", formatAed(w.topUpsTotalAed, w.currency), "tabular-nums"),
+        buildDetailPair("Cashback", formatAed(w.cashbackBalanceAed, w.currency), "tabular-nums"),
         buildDetailPair("BNPL Utilised", `${w.bnplUtilizationPct.toFixed(1)}%`, "tabular-nums"),
       ),
       buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`),
@@ -687,7 +688,7 @@ function renderLoans(): void {
       el(
         "td",
         { className: "tabular-nums" },
-        formatAed(l.principalAed),
+        formatAed(l.principalAed, l.currency),
         el("br"),
         el("span", { className: "meta-text" }, `${l.aprPct.toFixed(1)}% APR`),
       ),
@@ -696,7 +697,7 @@ function renderLoans(): void {
         { className: "tabular-nums" },
         `${l.paidInstalments} / ${l.totalInstalments} paid`,
         el("br"),
-        el("span", { className: "meta-text" }, `${formatAed(l.monthlyInstalmentAed)}/mo`),
+        el("span", { className: "meta-text" }, `${formatAed(l.monthlyInstalmentAed, l.currency)}/mo`),
       ),
       el(
         "td",
@@ -746,7 +747,7 @@ function renderLoans(): void {
         el(
           "div",
           undefined,
-          el("h3", { className: "card-title" }, `${l.loanId} · ${formatAed(l.principalAed)}`),
+          el("h3", { className: "card-title" }, `${l.loanId} · ${formatAed(l.principalAed, l.currency)}`),
           el("p", { className: "meta-text" }, `${l.lenderName} · ${l.customerRef}`),
         ),
         buildStatusBadge(l.status),
@@ -755,7 +756,7 @@ function renderLoans(): void {
         "dl",
         { className: "mobile-record-dl" },
         buildDetailPair("Instalments", `${l.paidInstalments} / ${l.totalInstalments} paid`, "tabular-nums"),
-        buildDetailPair("Monthly", formatAed(l.monthlyInstalmentAed), "tabular-nums"),
+        buildDetailPair("Monthly", formatAed(l.monthlyInstalmentAed, l.currency), "tabular-nums"),
         buildDetailPair("APR", `${l.aprPct.toFixed(1)}%`, "tabular-nums"),
         buildDetailPair(
           "Delinquency",
@@ -819,10 +820,10 @@ function openHitlDrawer(approvalId: string, trigger: HTMLElement): void {
   summaryEl.replaceChildren(
     buildDetailPair("Offer / Approval", `${offer.offerId} (${offer.approvalId})`),
     buildDetailPair("Lender", offer.lenderName),
-    buildDetailPair("Principal", formatAed(offer.offerAmountAed), "tabular-nums"),
-    buildDetailPair("APR & Fees", `${offer.aprPct.toFixed(1)}% · ${formatAed(offer.feeTotalAed)}`, "tabular-nums"),
-    buildDetailPair("Total Repayable", formatAed(offer.totalRepayableAed), "tabular-nums"),
-    buildDetailPair("Monthly Instalment", `${offer.termMonths}× ${formatAed(offer.monthlyInstalmentAed)}`, "tabular-nums"),
+    buildDetailPair("Principal", formatAed(offer.offerAmountAed, offer.currency), "tabular-nums"),
+    buildDetailPair("APR & Fees", `${offer.aprPct.toFixed(1)}% · ${formatAed(offer.feeTotalAed, offer.currency)}`, "tabular-nums"),
+    buildDetailPair("Total Repayable", formatAed(offer.totalRepayableAed, offer.currency), "tabular-nums"),
+    buildDetailPair("Monthly Instalment", `${offer.termMonths}× ${formatAed(offer.monthlyInstalmentAed, offer.currency)}`, "tabular-nums"),
     buildDetailPair("Mandate ID", offer.mandateId),
     buildDetailPair("traceparent", `${offer.traceparent.slice(0, 26)}…`),
   );
@@ -832,7 +833,7 @@ function openHitlDrawer(approvalId: string, trigger: HTMLElement): void {
       "li",
       undefined,
       el("span", undefined, `Instalment #${item.instalmentNumber} · ${item.dueDate}`),
-      el("strong", { className: "tabular-nums" }, formatAed(item.amountAed)),
+      el("strong", { className: "tabular-nums" }, formatAed(item.amountAed, offer.currency)),
     ),
   );
   scheduleEl.replaceChildren(...scheduleItems);
