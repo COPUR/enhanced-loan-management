@@ -101,6 +101,7 @@ jobs:
           node-version: '22'
 
       - name: Run changed subproject tests and JaCoCo coverage gate (>= 85%)
+        id: module_tests
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
@@ -138,11 +139,13 @@ jobs:
           )
 
           if [ -z "${MODULES}" ]; then
+            echo "has_modules=false" >> "${GITHUB_OUTPUT}"
             echo "No changed Gradle subprojects detected; verifying Gradle wrapper."
             ./gradlew --no-daemon --version
             exit 0
           fi
 
+          echo "has_modules=true" >> "${GITHUB_OUTPUT}"
           while IFS= read -r mod_dir; do
             [ -z "$mod_dir" ] && continue
             gradle_path=":${mod_dir//\//:}"
@@ -179,8 +182,8 @@ jobs:
           title: "Enhanced Loan Management — Coverage Summary"
           search-root: "."
           summary-json-path: "build/reports/coverage-summary.json"
-          min-coverage: "85"
-          fail-on-missing: "false"
+          min-coverage: ${{ steps.module_tests.outputs.has_modules == 'true' && '85' || '' }}
+          fail-on-missing: ${{ steps.module_tests.outputs.has_modules == 'true' && 'true' || 'false' }}
           write-step-summary: "true"
 
       - name: OpenAPI contract lint and guards (changed specs only)
