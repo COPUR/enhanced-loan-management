@@ -1,0 +1,12 @@
+
+> elms-40-lending-dashboard-ui@1.0.0 test:e2e:p0
+> node tests/e2e/lend-p0-journey.mjs
+
+LEND P0 JOURNEY FAILED: [TypeError: fetch failed] {
+  [cause]: AggregateError [ECONNREFUSED]: 
+      at internalConnectMultiple (node:net:1430:18)
+      at afterConnectMultiple (node:net:2099:7) {
+    code: 'ECONNREFUSED',
+    [errors]: [ [Error], [Error] ]
+  }
+}
