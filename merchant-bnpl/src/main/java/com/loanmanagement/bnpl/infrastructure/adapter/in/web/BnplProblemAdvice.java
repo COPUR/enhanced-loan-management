@@ -1,6 +1,7 @@
 package com.loanmanagement.bnpl.infrastructure.adapter.in.web;
 
 import com.loanmanagement.bnpl.application.exception.BnplLimitNotFoundException;
+import com.loanmanagement.bnpl.application.exception.BnplRuleViolationException;
 import com.loanmanagement.bnpl.application.exception.ConcurrentCollectionException;
 import com.loanmanagement.bnpl.application.exception.ConsentRequiredException;
 import com.loanmanagement.bnpl.application.exception.IdempotencyConflictException;
@@ -55,6 +56,11 @@ public class BnplProblemAdvice {
     @ExceptionHandler(InsufficientBnplLimitException.class)
     public ResponseEntity<ProblemDetail> handleInsufficientLimit(InsufficientBnplLimitException ex) {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, "INSUFFICIENT_BNPL_LIMIT", ex.getMessage());
+    }
+
+    @ExceptionHandler(BnplRuleViolationException.class)
+    public ResponseEntity<ProblemDetail> handleRuleViolation(BnplRuleViolationException ex) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "BNPL_RULE_VIOLATION", ex.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

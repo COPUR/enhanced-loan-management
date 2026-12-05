@@ -581,6 +581,34 @@ class BnplControllerSecurityAndAdaptersTest {
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("BNPL_LIMIT_NOT_FOUND"));
+
+        // 7. Excessive instalments > 12 -> 422 BNPL_RULE_VIOLATION
+        MvcResult limRes = mockMvc.perform(post("/api/v1/bnpl/limits")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + writeToken)
+                        .header("DPoP", signedDpopProof("POST", "http://localhost/api/v1/bnpl/limits", writeToken))
+                        .header("X-FAPI-Interaction-ID", INTERACTION_ID)
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-http-val-4221")
+                        .content("""
+                                {"customerRef":"CUST-422","merchantId":"MERCH-422","approvedLimitMinorUnits":600000,"currency":"TRY","maxInstalments":12,"consentGranted":true}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String limId = MAPPER.readTree(limRes.getResponse().getContentAsString()).get("limitId").asText();
+        mockMvc.perform(post("/api/v1/bnpl/purchases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + writeToken)
+                        .header("DPoP", signedDpopProof("POST", "http://localhost/api/v1/bnpl/purchases", writeToken))
+                        .header("X-FAPI-Interaction-ID", INTERACTION_ID)
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-http-pur-4221")
+                        .content("""
+                                {"limitId":"%s","orderId":"ORD-13","amountMinorUnits":120000,"currency":"TRY","instalmentsCount":13,"fundingRail":"SAVED_CARD","fundingRef":"card-1","purchaseDate":"2026-12-05"}
+                                """.formatted(limId)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("BNPL_RULE_VIOLATION"));
     }
 
     private static String signedAccessToken(String scope) throws Exception {
