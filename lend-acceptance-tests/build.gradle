@@ -45,22 +45,32 @@ jar {
 }
 
 tasks.named('processTestResources', Copy) {
-    from("${rootDir}/src/test/resources/features") {
+    from(rootProject.layout.projectDirectory.dir('src/test/resources/features')) {
         into 'features'
     }
 }
 
-test {
-    doFirst {
-        file("${rootDir}/target").mkdirs()
-        layout.buildDirectory.dir("reports/cucumber").get().asFile.mkdirs()
+static Action<Task> makeDirsAction(final File dirA, final File dirB) {
+    return new Action<Task>() {
+        @Override
+        void execute(Task t) {
+            dirA.mkdirs()
+            dirB.mkdirs()
+        }
     }
-    String tags = System.getProperty('cucumber.filter.tags')
+}
+
+final File cucumberTargetDir = rootProject.layout.projectDirectory.dir('target').asFile
+final File cucumberReportDir = layout.buildDirectory.dir('reports/cucumber').get().asFile
+
+test {
+    doFirst(makeDirsAction(cucumberTargetDir, cucumberReportDir))
+    String tags = providers.systemProperty('cucumber.filter.tags').orNull
     if (tags != null && !tags.isBlank()) {
         systemProperty 'cucumber.filter.tags', tags
     }
-    systemProperty 'api.version', System.getProperty('api.version', '1.44')
-    environment 'DOCKER_API_VERSION', System.getenv('DOCKER_API_VERSION') ?: '1.44'
+    systemProperty 'api.version', providers.systemProperty('api.version').orElse('1.44').get()
+    environment 'DOCKER_API_VERSION', providers.environmentVariable('DOCKER_API_VERSION').orElse('1.44').get()
     testLogging {
         events 'passed', 'skipped', 'failed'
         showStandardStreams = false
