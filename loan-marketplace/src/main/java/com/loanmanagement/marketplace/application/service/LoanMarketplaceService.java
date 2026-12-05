@@ -1,5 +1,10 @@
 package com.loanmanagement.marketplace.application.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.loanmanagement.marketplace.application.command.AcceptOfferCommand;
 import com.loanmanagement.marketplace.application.command.CreateOfferRequestCommand;
 import com.loanmanagement.marketplace.application.exception.ConsentRequiredException;
@@ -30,6 +35,7 @@ import com.loanmanagement.marketplace.domain.model.LoanOfferSession;
 import com.loanmanagement.marketplace.domain.model.LoanRequestId;
 import com.loanmanagement.marketplace.domain.model.OfferId;
 import com.loanmanagement.marketplace.domain.model.OfferRequestStatus;
+import com.loanmanagement.marketplace.domain.model.OfferStatus;
 import com.loanmanagement.marketplace.domain.model.PartnerBankOffer;
 import com.loanmanagement.marketplace.domain.model.TurkishTaxBreakdown;
 import com.loanmanagement.marketplace.domain.port.DisbursementRepository;
@@ -46,6 +52,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -57,13 +64,22 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
-@Transactional
+@Transactional(noRollbackFor = {
+        OfferExpiredException.class,
+        WalletDisbursementCompensationException.class
+})
 public class LoanMarketplaceService {
 
     private static final String CE_SPECVERSION = "1.0";
     private static final String CE_SOURCE = "urn:bank:svc-ln-loan-marketplace:lend";
-    private static final String DEFAULT_TRACEPARENT = "00-00000000000000000000000000000000-0000000000000001-01";
     private static final Pattern IDEMPOTENCY_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]{16,64}$");
+    private static final Pattern CURRENCY_PATTERN = Pattern.compile("^[A-Z]{3}$");
+    private static final Pattern W3C_TRACEPARENT_PATTERN = Pattern.compile(
+            "^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$");
+    private static final ObjectMapper EVENT_MAPPER = JsonMapper.builder()
+            .addModule(new JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+            .build();
 
     private final Map<BankCode, PartnerBankAdapterPort> partnerBanks;
     private final OfferSessionRepository offerSessionRepository;
@@ -126,6 +142,8 @@ public class LoanMarketplaceService {
             String mandateId) {
         Objects.requireNonNull(cmd, "CreateOfferRequestCommand must not be null");
         requireValidIdempotencyKey(idempotencyKey);
+        validateCreateCommand(cmd);
+
         String requestHash = idempotencyPort.hashPayload(
                 "OFFERS|" + cmd.customerRef() + "|" + cmd.walletId() + "|" + cmd.requestedAmountMinorUnits()
                         + "|" + cmd.currency() + "|" + cmd.termMonths() + "|" + cmd.consentGranted() + "|" + cmd.dryRun());
@@ -249,21 +267,30 @@ public class LoanMarketplaceService {
             String mandateId) {
         Objects.requireNonNull(cmd, "AcceptOfferCommand must not be null");
         requireValidIdempotencyKey(idempotencyKey);
+        if (offerId == null || offerId.isBlank()) {
+            throw new IllegalArgumentException("offerId must not be blank");
+        }
+        if (cmd.approverRef() == null || cmd.approverRef().trim().length() < 2) {
+            throw new IllegalArgumentException("approverRef must have at least 2 non-blank characters");
+        }
+
         String requestHash = idempotencyPort.hashPayload(
                 "ACCEPT|" + requestId + "|" + offerId + "|" + cmd.humanApproved() + "|" + cmd.approverRef());
-        Optional<DisbursementView> replay = idempotencyPort.findReplay(idempotencyKey, requestHash, DisbursementView.class);
+        Optional<AcceptReplayOutcome> replay = idempotencyPort.findReplay(
+                idempotencyKey, requestHash, AcceptReplayOutcome.class);
         if (replay.isPresent()) {
-            return replay.get();
+            AcceptReplayOutcome cached = replay.get();
+            if (cached.compensated()) {
+                throw new WalletDisbursementCompensationException(
+                        cached.disbursementId(), cached.compensationRef(), cached.failureMessage());
+            }
+            return cached.disbursementView();
         }
 
         LoanOfferSession session = loadSession(requestId);
-        mandatePort.verifyAllowed(mandateId, "ACCEPT_AND_DISBURSE", session.getRequestedAmountMinorUnits());
 
         if (!cmd.humanApproved()) {
             throw new HumanApprovalRequiredException("HITL human confirmation is required before loan disbursement");
-        }
-        if (cmd.approverRef() == null || cmd.approverRef().isBlank()) {
-            throw new IllegalArgumentException("approverRef must not be blank");
         }
 
         Instant now = Instant.now(clock);
@@ -275,10 +302,16 @@ public class LoanMarketplaceService {
             throw new OfferExpiredException("Pre-limit offer session expired at " + session.getPreLimitExpiresAt());
         }
 
-        boolean offerExists = session.getOffers().stream().anyMatch(o -> o.getOfferId().getValue().equals(offerId));
-        if (!offerExists) {
-            throw new OfferNotFoundException("Offer not found in session " + requestId + ": " + offerId);
+        PartnerBankOffer candidateOffer = session.getOffers().stream()
+                .filter(o -> o.getOfferId().getValue().equals(offerId))
+                .findFirst()
+                .orElseThrow(() -> new OfferNotFoundException("Offer not found in session " + requestId + ": " + offerId));
+
+        if (session.getStatus() != OfferRequestStatus.OPEN || candidateOffer.getStatus() != OfferStatus.ACTIVE) {
+            throw new IllegalStateException("Offer is not eligible for acceptance: " + offerId);
         }
+
+        mandatePort.verifyAllowed(mandateId, "ACCEPT_AND_DISBURSE", candidateOffer.getPrincipalMinorUnits());
 
         PartnerBankOffer acceptedOffer = session.acceptOffer(OfferId.of(offerId), true, now);
         offerSessionRepository.save(session);
@@ -293,7 +326,7 @@ public class LoanMarketplaceService {
                 acceptedOffer.getPrincipalMinorUnits(),
                 acceptedOffer.getCurrency());
 
-        String disbursementId = "DISB-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String disbursementId = "DISB-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
         LoanDisbursement disbursement = LoanDisbursement.disbursed(
                 disbursementId,
                 session.getRequestId(),
@@ -325,15 +358,6 @@ public class LoanMarketplaceService {
                     acceptedOffer.getPrincipalMinorUnits(),
                     acceptedOffer.getCurrency());
         } catch (FamilyWalletCreditPort.WalletCreditException ex) {
-            WalletCreditFailedEvent failedEvent = new WalletCreditFailedEvent(
-                    UUID.randomUUID().toString(),
-                    now,
-                    disbursementId,
-                    requestId,
-                    offerId,
-                    acceptedOffer.getBankCode().name(),
-                    session.getWalletId(),
-                    ex.reasonCode());
             String compRef = bankAdapter.returnDisbursedFunds(
                     disbursementId,
                     bankResult.bankChannelRef(),
@@ -342,7 +366,18 @@ public class LoanMarketplaceService {
                     ex.reasonCode());
             disbursement.markCompensated(compRef, now);
             disbursementRepository.save(disbursement);
+            mandatePort.releaseSpend(mandateId, "ACCEPT_AND_DISBURSE", acceptedOffer.getPrincipalMinorUnits());
 
+            WalletCreditFailedEvent failedEvent = new WalletCreditFailedEvent(
+                    UUID.randomUUID().toString(),
+                    now,
+                    disbursementId,
+                    requestId,
+                    offerId,
+                    acceptedOffer.getBankCode().name(),
+                    session.getWalletId(),
+                    ex.reasonCode(),
+                    compRef);
             LoanDisbursementCompensatedEvent compensatedEvent = new LoanDisbursementCompensatedEvent(
                     UUID.randomUUID().toString(),
                     now,
@@ -355,12 +390,15 @@ public class LoanMarketplaceService {
                     compRef);
             publishEvents(List.of(failedEvent, compensatedEvent), traceparent, mandateId);
 
-            throw new WalletDisbursementCompensationException(
-                    disbursementId,
-                    compRef,
-                    "Wallet credit failed for " + session.getWalletId()
-                            + "; funds returned to " + acceptedOffer.getBankCode()
-                            + " (compensationRef=" + compRef + ")");
+            String failureMessage = "Wallet credit failed for " + session.getWalletId()
+                    + "; funds returned to " + acceptedOffer.getBankCode()
+                    + " (compensationRef=" + compRef + ")";
+            idempotencyPort.save(
+                    idempotencyKey,
+                    requestHash,
+                    AcceptReplayOutcome.compensated(disbursementId, compRef, failureMessage));
+
+            throw new WalletDisbursementCompensationException(disbursementId, compRef, failureMessage);
         }
 
         WalletCreditedEvent walletCreditedEvent = new WalletCreditedEvent(
@@ -387,8 +425,28 @@ public class LoanMarketplaceService {
                 disbursement.getStatus(),
                 lastEventId,
                 now);
-        idempotencyPort.save(idempotencyKey, requestHash, view);
+        idempotencyPort.save(idempotencyKey, requestHash, AcceptReplayOutcome.succeeded(view));
         return view;
+    }
+
+    public static String resolveTraceparent(String traceparent) {
+        if (traceparent != null && !traceparent.isBlank()) {
+            String normalized = traceparent.trim().toLowerCase(Locale.ROOT);
+            if (W3C_TRACEPARENT_PATTERN.matcher(normalized).matches()) {
+                return normalized;
+            }
+        }
+        UUID traceUuid = UUID.randomUUID();
+        UUID spanUuid = UUID.randomUUID();
+        String traceId = String.format("%016x%016x",
+                traceUuid.getMostSignificantBits(),
+                traceUuid.getLeastSignificantBits());
+        if ("00000000000000000000000000000000".equals(traceId)) {
+            traceId = "00000000000000000000000000000001";
+        }
+        long spanBits = spanUuid.getLeastSignificantBits();
+        String spanId = String.format("%016x", spanBits == 0L ? 1L : spanBits);
+        return "00-" + traceId + "-" + spanId + "-01";
     }
 
     private LoanOfferSession loadSession(String requestId) {
@@ -400,7 +458,7 @@ public class LoanMarketplaceService {
     }
 
     private String publishEvents(List<MarketplaceDomainEvent> events, String traceparent, String mandateId) {
-        String normalizedTraceparent = (traceparent == null || traceparent.isBlank()) ? DEFAULT_TRACEPARENT : traceparent;
+        String normalizedTraceparent = resolveTraceparent(traceparent);
         String lastEventId = null;
         for (MarketplaceDomainEvent event : events) {
             lastEventId = event.eventId();
@@ -419,31 +477,75 @@ public class LoanMarketplaceService {
     }
 
     private static String toJsonPayload(MarketplaceDomainEvent event) {
-        return switch (event) {
-            case LoanOfferReceivedEvent e -> String.format(
-                    "{\"requestId\":\"%s\",\"offerId\":\"%s\",\"bankCode\":\"%s\",\"principalMinorUnits\":%d,\"effectiveAnnualAprBps\":%d,\"expiresAtUtc\":\"%s\"}",
-                    esc(e.requestId()), esc(e.offerId()), esc(e.bankCode()),
-                    e.principalMinorUnits(), e.effectiveAnnualAprBps(), e.expiresAtUtc());
-            case LoanOfferExpiredEvent e -> String.format(
-                    "{\"requestId\":\"%s\",\"offerId\":\"%s\",\"bankCode\":\"%s\",\"expiredAtUtc\":\"%s\"}",
-                    esc(e.requestId()), esc(e.offerId()), esc(e.bankCode()), e.expiredAtUtc());
-            case LoanDisbursedEvent e -> String.format(
-                    "{\"disbursementId\":\"%s\",\"requestId\":\"%s\",\"offerId\":\"%s\",\"bankCode\":\"%s\",\"walletId\":\"%s\",\"amountMinorUnits\":%d,\"currency\":\"%s\"}",
-                    esc(e.disbursementId()), esc(e.requestId()), esc(e.offerId()),
-                    esc(e.bankCode()), esc(e.walletId()), e.amountMinorUnits(), esc(e.currency()));
-            case WalletCreditedEvent e -> String.format(
-                    "{\"disbursementId\":\"%s\",\"requestId\":\"%s\",\"offerId\":\"%s\",\"bankCode\":\"%s\",\"walletId\":\"%s\",\"amountMinorUnits\":%d,\"currency\":\"%s\"}",
-                    esc(e.disbursementId()), esc(e.requestId()), esc(e.offerId()),
-                    esc(e.bankCode()), esc(e.walletId()), e.amountMinorUnits(), esc(e.currency()));
-            case WalletCreditFailedEvent e -> String.format(
-                    "{\"disbursementId\":\"%s\",\"requestId\":\"%s\",\"offerId\":\"%s\",\"bankCode\":\"%s\",\"walletId\":\"%s\",\"reasonCode\":\"%s\"}",
-                    esc(e.disbursementId()), esc(e.requestId()), esc(e.offerId()),
-                    esc(e.bankCode()), esc(e.walletId()), esc(e.reasonCode()));
-            case LoanDisbursementCompensatedEvent e -> String.format(
-                    "{\"disbursementId\":\"%s\",\"requestId\":\"%s\",\"offerId\":\"%s\",\"bankCode\":\"%s\",\"walletId\":\"%s\",\"reasonCode\":\"%s\",\"compensationRef\":\"%s\"}",
-                    esc(e.disbursementId()), esc(e.requestId()), esc(e.offerId()),
-                    esc(e.bankCode()), esc(e.walletId()), esc(e.reasonCode()), esc(e.compensationRef()));
+        Object payload = switch (event) {
+            case LoanOfferReceivedEvent e -> new OfferEventPayload(
+                    e.requestId(),
+                    e.offerId(),
+                    e.bankCode(),
+                    e.principalMinorUnits(),
+                    e.effectiveAnnualAprBps(),
+                    e.expiresAtUtc());
+            case LoanOfferExpiredEvent e -> new OfferExpiredPayload(
+                    e.requestId(),
+                    e.offerId(),
+                    e.bankCode(),
+                    e.expiredAtUtc());
+            case LoanDisbursedEvent e -> new DisbursementPayload(
+                    e.disbursementId(),
+                    e.requestId(),
+                    e.offerId(),
+                    e.bankCode(),
+                    e.walletId(),
+                    e.amountMinorUnits(),
+                    e.currency());
+            case WalletCreditedEvent e -> new DisbursementPayload(
+                    e.disbursementId(),
+                    e.requestId(),
+                    e.offerId(),
+                    e.bankCode(),
+                    e.walletId(),
+                    e.amountMinorUnits(),
+                    e.currency());
+            case WalletCreditFailedEvent e -> new CompensationPayload(
+                    e.disbursementId(),
+                    e.requestId(),
+                    e.offerId(),
+                    e.bankCode(),
+                    e.walletId(),
+                    e.reasonCode(),
+                    e.compensationRef());
+            case LoanDisbursementCompensatedEvent e -> new CompensationPayload(
+                    e.disbursementId(),
+                    e.requestId(),
+                    e.offerId(),
+                    e.bankCode(),
+                    e.walletId(),
+                    e.reasonCode(),
+                    e.compensationRef());
         };
+        try {
+            return EVENT_MAPPER.writeValueAsString(payload);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Failed to serialize marketplace domain event " + event.eventType(), ex);
+        }
+    }
+
+    private static void validateCreateCommand(CreateOfferRequestCommand cmd) {
+        if (cmd.customerRef() == null || cmd.customerRef().trim().length() < 3) {
+            throw new IllegalArgumentException("customerRef must have at least 3 characters");
+        }
+        if (cmd.walletId() == null || cmd.walletId().trim().length() < 3) {
+            throw new IllegalArgumentException("walletId must have at least 3 characters");
+        }
+        if (cmd.requestedAmountMinorUnits() < 10_000L) {
+            throw new IllegalArgumentException("requestedAmountMinorUnits must be at least 10000");
+        }
+        if (cmd.currency() == null || !CURRENCY_PATTERN.matcher(cmd.currency()).matches()) {
+            throw new IllegalArgumentException("currency must match ^[A-Z]{3}$");
+        }
+        if (cmd.termMonths() < 3 || cmd.termMonths() > 36) {
+            throw new IllegalArgumentException("termMonths must be between 3 and 36");
+        }
     }
 
     private static OfferMarketplaceSessionView toSessionView(LoanOfferSession session) {
@@ -484,7 +586,59 @@ public class LoanMarketplaceService {
         }
     }
 
-    private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
+    private record AcceptReplayOutcome(
+            boolean compensated,
+            DisbursementView disbursementView,
+            String disbursementId,
+            String compensationRef,
+            String failureMessage
+    ) {
+        static AcceptReplayOutcome succeeded(DisbursementView view) {
+            return new AcceptReplayOutcome(false, view, view.disbursementId(), null, null);
+        }
+
+        static AcceptReplayOutcome compensated(String disbursementId, String compensationRef, String failureMessage) {
+            return new AcceptReplayOutcome(true, null, disbursementId, compensationRef, failureMessage);
+        }
+    }
+
+    private record OfferEventPayload(
+            String requestId,
+            String offerId,
+            String bankCode,
+            long principalMinorUnits,
+            int effectiveAnnualAprBps,
+            Instant expiresAtUtc
+    ) {
+    }
+
+    private record OfferExpiredPayload(
+            String requestId,
+            String offerId,
+            String bankCode,
+            Instant expiredAtUtc
+    ) {
+    }
+
+    private record DisbursementPayload(
+            String disbursementId,
+            String requestId,
+            String offerId,
+            String bankCode,
+            String walletId,
+            long amountMinorUnits,
+            String currency
+    ) {
+    }
+
+    private record CompensationPayload(
+            String disbursementId,
+            String requestId,
+            String offerId,
+            String bankCode,
+            String walletId,
+            String reasonCode,
+            String compensationRef
+    ) {
     }
 }

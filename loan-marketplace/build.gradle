@@ -3,6 +3,11 @@ apply plugin: 'jacoco'
 description = 'Core Banking LEND - Instant Cash Loan & Multi-Lender Offer Marketplace (LN-05/06)'
 
 dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+    testImplementation 'org.springframework.security:spring-security-test'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.4.1'
 }
 

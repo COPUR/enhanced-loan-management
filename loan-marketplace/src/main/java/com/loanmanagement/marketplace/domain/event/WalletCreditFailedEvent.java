@@ -10,7 +10,8 @@ public record WalletCreditFailedEvent(
         String offerId,
         String bankCode,
         String walletId,
-        String reasonCode
+        String reasonCode,
+        String compensationRef
 ) implements MarketplaceDomainEvent {
 
     @Override

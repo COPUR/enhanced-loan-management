@@ -8,13 +8,19 @@ import com.loanmanagement.marketplace.application.exception.OfferExpiredExceptio
 import com.loanmanagement.marketplace.application.exception.OfferNotFoundException;
 import com.loanmanagement.marketplace.application.exception.OfferSessionNotFoundException;
 import com.loanmanagement.marketplace.application.exception.WalletDisbursementCompensationException;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.stream.Collectors;
 
 @RestControllerAdvice(assignableTypes = LoanMarketplaceController.class)
 public class LoanMarketplaceProblemAdvice {
@@ -44,6 +50,11 @@ public class LoanMarketplaceProblemAdvice {
         return problem(HttpStatus.FORBIDDEN, "MANDATE_VIOLATION", ex.getMessage());
     }
 
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex) {
+        return problem(HttpStatus.FORBIDDEN, "FORBIDDEN", ex.getMessage());
+    }
+
     @ExceptionHandler(HumanApprovalRequiredException.class)
     public ResponseEntity<ProblemDetail> handleHitlRequired(HumanApprovalRequiredException ex) {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, "HUMAN_APPROVAL_REQUIRED", ex.getMessage());
@@ -66,7 +77,21 @@ public class LoanMarketplaceProblemAdvice {
                 .body(detail);
     }
 
-    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class, MissingRequestHeaderException.class})
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ProblemDetail> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
+        String detail = ex.getBindingResult().getFieldErrors().stream()
+                .map(err -> err.getField() + ": " + err.getDefaultMessage())
+                .collect(Collectors.joining("; "));
+        return problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", detail.isBlank() ? "Validation failed" : detail);
+    }
+
+    @ExceptionHandler({
+            IllegalArgumentException.class,
+            IllegalStateException.class,
+            MissingRequestHeaderException.class,
+            ConstraintViolationException.class,
+            HttpMessageNotReadableException.class
+    })
     public ResponseEntity<ProblemDetail> handleBadRequest(Exception ex) {
         return problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", ex.getMessage());
     }

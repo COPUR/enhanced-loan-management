@@ -55,4 +55,26 @@ public class InMemoryMarketplaceMandatePolicy implements MarketplaceMandatePort 
             }
         }
     }
+
+    @Override
+    public void releaseSpend(String mandateId, String operation, long amountMinorUnits) {
+        if (mandateId == null || mandateId.isBlank()
+                || !"ACCEPT_AND_DISBURSE".equals(operation)
+                || amountMinorUnits <= 0) {
+            return;
+        }
+        String normalized = mandateId.trim();
+        dailySpend.computeIfPresent(normalized, (key, total) -> {
+            total.updateAndGet(current -> Math.max(0L, current - amountMinorUnits));
+            return total;
+        });
+    }
+
+    public long currentDailySpend(String mandateId) {
+        if (mandateId == null || mandateId.isBlank()) {
+            return 0L;
+        }
+        AtomicLong total = dailySpend.get(mandateId.trim());
+        return total == null ? 0L : total.get();
+    }
 }

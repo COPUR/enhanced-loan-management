@@ -1,14 +1,20 @@
 package com.loanmanagement.marketplace.contract;
 
+import com.loanmanagement.marketplace.application.exception.OfferExpiredException;
+import com.loanmanagement.marketplace.application.exception.WalletDisbursementCompensationException;
+import com.loanmanagement.marketplace.application.service.LoanMarketplaceService;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Transactional;
+import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -17,33 +23,61 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LoanMarketplaceContractsAndArchTest {
 
     @Test
+    @SuppressWarnings("unchecked")
     void openApiAsyncApiAndManifestAreValidAndComplete() throws IOException {
-        String openApi = readRepoFile("api/openapi/loan-marketplace-v1.yaml");
-        assertThat(openApi).startsWith("openapi: 3.1.0");
-        assertThat(openApi).contains("jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema");
-        assertThat(openApi).contains("/api/v1/loan-marketplace/offer-requests:");
-        assertThat(openApi).contains("/api/v1/loan-marketplace/offer-requests/{requestId}/offers/{offerId}/accept:");
-        assertThat(openApi).contains("X-FAPI-Interaction-ID");
-        assertThat(openApi).contains("Idempotency-Key");
-        assertThat(openApi).contains("DPoP");
-        assertThat(openApi).contains("application/problem+json");
+        Path root = AsyncApiSchemaAssert.locateRepoRoot();
+        String openApiRaw = Files.readString(root.resolve("api/openapi/loan-marketplace-v1.yaml"));
+        assertThat(openApiRaw).startsWith("openapi: 3.1.0");
+        Map<String, Object> openApi = new Yaml().load(openApiRaw);
+        assertThat(openApi.get("jsonSchemaDialect")).isEqualTo("https://json-schema.org/draft/2020-12/schema");
 
-        String asyncApi = readRepoFile("api/asyncapi/loan-marketplace-v1.yaml");
-        assertThat(asyncApi).startsWith("asyncapi: 3.0.0");
-        assertThat(asyncApi).contains("evt.ln.offer.received.v1");
-        assertThat(asyncApi).contains("evt.ln.offer.expired.v1");
-        assertThat(asyncApi).contains("evt.ln.loan.disbursed.v1");
-        assertThat(asyncApi).contains("evt.wallet.credited.v1");
-        assertThat(asyncApi).contains("wallet.credit.failed.v1");
-        assertThat(asyncApi).contains("ce_id");
-        assertThat(asyncApi).contains("ce_type");
-        assertThat(asyncApi).contains("ce_specversion");
-        assertThat(asyncApi).contains("traceparent");
-        assertThat(asyncApi).contains("mandateid");
+        Map<String, Object> paths = (Map<String, Object>) openApi.get("paths");
+        assertThat(paths).containsKeys(
+                "/api/v1/loan-marketplace/offer-requests",
+                "/api/v1/loan-marketplace/offer-requests/{requestId}",
+                "/api/v1/loan-marketplace/offer-requests/expire",
+                "/api/v1/loan-marketplace/offer-requests/{requestId}/offers/{offerId}/accept");
 
-        String manifest = readRepoFile("api-manifest.yaml");
+        Map<String, Object> getOp = (Map<String, Object>) ((Map<String, Object>) paths
+                .get("/api/v1/loan-marketplace/offer-requests/{requestId}")).get("get");
+        Map<String, Object> getResponses = (Map<String, Object>) getOp.get("responses");
+        assertThat(getResponses).containsKeys("200", "400", "401", "403", "404");
+
+        Map<String, Object> expireOp = (Map<String, Object>) ((Map<String, Object>) paths
+                .get("/api/v1/loan-marketplace/offer-requests/expire")).get("post");
+        Map<String, Object> expire200 = (Map<String, Object>) ((Map<String, Object>) expireOp.get("responses")).get("200");
+        assertThat((Map<String, Object>) expire200.get("headers")).containsKeys("X-FAPI-Interaction-ID", "traceparent");
+
+        Map<String, Object> components = (Map<String, Object>) openApi.get("components");
+        Map<String, Object> securitySchemes = (Map<String, Object>) components.get("securitySchemes");
+        assertThat(securitySchemes).containsKey("DPoP");
+        Map<String, Object> schemas = (Map<String, Object>) components.get("schemas");
+        Map<String, Object> createReqSchema = (Map<String, Object>) schemas.get("CreateOfferRequest");
+        assertThat(createReqSchema.get("additionalProperties")).isEqualTo(false);
+        Map<String, Object> acceptReqSchema = (Map<String, Object>) schemas.get("AcceptOfferRequest");
+        assertThat(acceptReqSchema.get("additionalProperties")).isEqualTo(false);
+
+        AsyncApiSchemaAssert asyncApiAssert = AsyncApiSchemaAssert.loadFromRepo();
+        assertThat(asyncApiAssert.declaredAddresses()).containsExactlyInAnyOrder(
+                "evt.ln.offer.received.v1",
+                "evt.ln.offer.expired.v1",
+                "evt.ln.loan.disbursed.v1",
+                "evt.wallet.credited.v1",
+                "wallet.credit.failed.v1",
+                "evt.ln.loan.disbursement-compensated.v1");
+
+        String manifest = Files.readString(root.resolve("api-manifest.yaml"));
         assertThat(manifest).contains("api/openapi/loan-marketplace-v1.yaml");
         assertThat(manifest).contains("api/asyncapi/loan-marketplace-v1.yaml");
+    }
+
+    @Test
+    void serviceConfiguresNoRollbackForExpiryAndCompensationExceptions() {
+        Transactional transactional = LoanMarketplaceService.class.getAnnotation(Transactional.class);
+        assertThat(transactional).isNotNull();
+        assertThat(transactional.noRollbackFor()).contains(
+                OfferExpiredException.class,
+                WalletDisbursementCompensationException.class);
     }
 
     @Test
@@ -64,7 +98,7 @@ class LoanMarketplaceContractsAndArchTest {
 
     @Test
     void marketplaceProductionSourcesHaveZeroOpenFinanceCouplingAndNoControllerMaps() throws IOException {
-        Path mainDir = locateRepoRoot().resolve("loan-marketplace/src/main/java");
+        Path mainDir = AsyncApiSchemaAssert.locateRepoRoot().resolve("loan-marketplace/src/main/java");
         assertThat(Files.exists(mainDir)).isTrue();
         try (Stream<Path> walk = Files.walk(mainDir)) {
             List<Path> files = walk.filter(p -> p.toString().endsWith(".java")).toList();
@@ -79,18 +113,5 @@ class LoanMarketplaceContractsAndArchTest {
                 }
             }
         }
-    }
-
-    private static String readRepoFile(String relative) throws IOException {
-        return Files.readString(locateRepoRoot().resolve(relative));
-    }
-
-    private static Path locateRepoRoot() throws IOException {
-        for (Path candidate : List.of(Path.of("."), Path.of(".."), Path.of("../.."))) {
-            if (Files.exists(candidate.resolve("settings.gradle"))) {
-                return candidate.toAbsolutePath().normalize();
-            }
-        }
-        throw new IOException("Unable to locate repo root");
     }
 }

@@ -3,6 +3,9 @@ jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: LEND Instant Cash Loan & Multi-Lender Marketplace API
   version: 1.0.0
+  license:
+    name: MIT
+    identifier: MIT
   description: >
     Contract-first OpenAPI 3.1 specification for LN-05 (Instant Cash Loan credited to
     family-local wallet) and LN-06 (Multi-Lender Scatter-Gather Offer Marketplace with
@@ -44,6 +47,8 @@ paths:
                 $ref: '#/components/schemas/OfferMarketplaceSessionView'
         '400':
           $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
         '403':
           $ref: '#/components/responses/ProblemResponse'
         '409':
@@ -77,6 +82,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OfferMarketplaceSessionView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
         '404':
           $ref: '#/components/responses/ProblemResponse'
 
@@ -91,11 +102,22 @@ paths:
       responses:
         '200':
           description: Expiry sweep summary
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExpirySweepView'
         '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
           $ref: '#/components/responses/ProblemResponse'
         '409':
           $ref: '#/components/responses/ProblemResponse'
@@ -140,6 +162,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/DisbursementView'
         '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
           $ref: '#/components/responses/ProblemResponse'
         '403':
           $ref: '#/components/responses/ProblemResponse'
