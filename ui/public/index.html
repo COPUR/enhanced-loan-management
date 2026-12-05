@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Wallet &amp; Lending Dashboard · ELMS-40</title>
+    <link rel="stylesheet" href="./tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="topbar-brand">
+          <span class="brand-mark" aria-hidden="true">LN</span>
+          <div class="brand-text">
+            <span class="brand-title">Wallet &amp; Lending</span>
+            <span class="brand-subtitle">Core Banking · Family 3 (LEND)</span>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <div class="role-switch-group">
+            <label for="persona-select" class="sr-only">Workspace perspective</label>
+            <select id="persona-select" class="control-select" aria-label="Workspace perspective">
+              <option value="operator">Operator View</option>
+              <option value="customer">Customer View</option>
+            </select>
+          </div>
+
+          <span id="dry-run-badge" class="status-badge status-warn" role="status">
+            <span aria-hidden="true">!</span> DRY-RUN · PUBLISHING OFF
+          </span>
+
+          <span class="status-badge status-info topbar-auth-pill">
+            <span aria-hidden="true">✓</span> FAPI2 DPoP
+          </span>
+
+          <button
+            id="theme-toggle"
+            type="button"
+            class="btn btn-secondary theme-toggle-btn"
+            aria-pressed="false"
+            aria-label="Switch to dark theme"
+          >
+            <span id="theme-toggle-icon" aria-hidden="true">☾</span>
+            <span id="theme-toggle-label">Dark</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="shell-body">
+        <aside class="sidebar" aria-label="Primary desktop navigation">
+          <nav aria-label="Primary">
+            <ul class="nav-list">
+              <li>
+                <button type="button" class="nav-item is-active" data-nav="overview" aria-current="page">
+                  <span aria-hidden="true">◫</span>
+                  <span>Portfolio KPIs</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="nav-item" data-nav="wallets">
+                  <span aria-hidden="true">◈</span>
+                  <span>Customer Wallets &amp; BNPL</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="nav-item" data-nav="loans">
+                  <span aria-hidden="true">▤</span>
+                  <span>Loans &amp; Delinquency</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="nav-item" data-nav="offers">
+                  <span aria-hidden="true">✓</span>
+                  <span>Credit Offer HITL</span>
+                  <span id="sidebar-offers-count" class="nav-count">2</span>
+                </button>
+              </li>
+            </ul>
+          </nav>
+
+          <div class="sidebar-footer">
+            <p class="sidebar-meta">OpenAPI 3.1 Contract-Pure</p>
+            <p class="sidebar-meta">Zero Private UI Routes</p>
+          </div>
+        </aside>
+
+        <main id="main-content" class="workspace" tabindex="-1">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Wallet &amp; Lending Business Dashboard</h1>
+              <p class="page-subtitle">
+                Live operational health, business KPIs (LEND-KPI-01..05), BNPL limit utilisation, and mandatory human credit-offer acceptance (LN-J1..J4).
+              </p>
+            </div>
+            <div class="page-actions">
+              <button id="refresh-btn" type="button" class="btn btn-secondary">
+                <span aria-hidden="true">↻</span> Refresh Telemetry
+              </button>
+            </div>
+          </div>
+
+          <div id="global-error-banner" class="alert-banner" role="alert" hidden></div>
+          <div id="global-status-live" class="sr-only" aria-live="polite"></div>
+
+          <section id="health-strip-region" class="health-strip" role="region" aria-label="Operational Health">
+            <div class="health-strip-header">
+              <h2 class="section-heading-sm">Operational Health</h2>
+              <span id="health-measured-at" class="meta-text">Loading telemetry…</span>
+            </div>
+            <div id="health-strip-grid" class="health-grid" aria-busy="true">
+              <div class="skeleton-box"></div>
+              <div class="skeleton-box"></div>
+              <div class="skeleton-box"></div>
+              <div class="skeleton-box"></div>
+              <div class="skeleton-box"></div>
+            </div>
+          </section>
+
+          <section id="customer-wallet-spotlight" class="spotlight-card" aria-labelledby="spotlight-heading">
+            <div class="spotlight-header">
+              <div>
+                <h2 id="spotlight-heading" class="card-title">Primary Customer Wallet &amp; BNPL Snapshot</h2>
+                <p id="spotlight-meta" class="meta-text">Wallet w_912 · Customer cust_77</p>
+              </div>
+              <span id="spotlight-status" class="status-badge status-ok">ACTIVE</span>
+            </div>
+            <div class="spotlight-metrics">
+              <div class="spotlight-stat">
+                <span class="stat-label">Available Wallet Balance</span>
+                <strong id="spotlight-balance" class="stat-value tabular-nums">AED 1,450.00</strong>
+              </div>
+              <div class="spotlight-stat">
+                <span class="stat-label">Next Instalment Due</span>
+                <strong id="spotlight-next-instalment" class="stat-value tabular-nums">AED 850.00 · 2026-12-15</strong>
+              </div>
+              <div class="spotlight-stat spotlight-progress-block">
+                <div class="progress-label-row">
+                  <span class="stat-label">BNPL Limit Utilisation</span>
+                  <span id="spotlight-bnpl-text" class="progress-numeric tabular-nums">61.5% — AED 3,075.00 of AED 5,000.00</span>
+                </div>
+                <div
+                  id="spotlight-bnpl-bar"
+                  class="progress-track"
+                  role="progressbar"
+                  aria-label="Primary wallet BNPL credit limit utilisation"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="62"
+                >
+                  <div id="spotlight-bnpl-fill" class="progress-fill" style="width: 61.5%"></div>
+                </div>
+              </div>
+            </div>
+            <div class="spotlight-actions">
+              <button type="button" class="btn btn-primary" data-jump-nav="offers">Review Pending Credit Offers</button>
+              <button type="button" class="btn btn-secondary" data-jump-nav="wallets">Inspect All Wallets &amp; BNPL</button>
+            </div>
+          </section>
+
+          <section id="section-kpis" class="workspace-section" aria-labelledby="kpi-section-heading">
+            <div class="section-header">
+              <h2 id="kpi-section-heading" class="section-heading">Business KPIs (LEND-KPI-01..05)</h2>
+              <span class="meta-text">Owner: business-architect · Tap info icon for definition &amp; OpenAPI source</span>
+            </div>
+            <div id="kpi-grid" class="kpi-grid" aria-busy="true"></div>
+          </section>
+
+          <section id="section-offers" class="workspace-section" aria-labelledby="offers-section-heading">
+            <div class="section-header">
+              <div>
+                <h2 id="offers-section-heading" class="section-heading">Human Credit Offer Acceptance Queue (LN-J1..J4)</h2>
+                <p class="meta-text">Mandatory explicit human acceptance gate — zero autonomous credit binding permitted.</p>
+              </div>
+              <div class="filter-group" role="group" aria-label="Filter credit offers by status">
+                <button type="button" class="filter-chip is-active" data-offer-filter="ALL">All</button>
+                <button type="button" class="filter-chip" data-offer-filter="AWAIT_HUMAN">Await Human</button>
+                <button type="button" class="filter-chip" data-offer-filter="APPROVED">Approved</button>
+                <button type="button" class="filter-chip" data-offer-filter="REJECTED">Rejected</button>
+              </div>
+            </div>
+            <div id="offers-collection" class="collection-container"></div>
+          </section>
+
+          <section id="section-wallets" class="workspace-section" aria-labelledby="wallets-section-heading">
+            <div class="section-header">
+              <div>
+                <h2 id="wallets-section-heading" class="section-heading">Customer Wallets &amp; Merchant BNPL Limits</h2>
+                <p class="meta-text">Top-ups, checkout payments, refunds, BNPL utilisation, and cashback telemetry.</p>
+              </div>
+              <div class="filter-group" role="group" aria-label="Filter wallets by status">
+                <button type="button" class="filter-chip is-active" data-wallet-filter="ALL">All</button>
+                <button type="button" class="filter-chip" data-wallet-filter="ACTIVE">Active</button>
+                <button type="button" class="filter-chip" data-wallet-filter="SUSPENDED">Suspended</button>
+              </div>
+            </div>
+            <div id="wallets-collection" class="collection-container"></div>
+          </section>
+
+          <section id="section-loans" class="workspace-section" aria-labelledby="loans-section-heading">
+            <div class="section-header">
+              <div>
+                <h2 id="loans-section-heading" class="section-heading">Loans, Instalment Performance &amp; PAR30 Delinquency</h2>
+                <p class="meta-text">Active portfolio, repayment progress, and collections queue visibility.</p>
+              </div>
+              <div class="filter-group" role="group" aria-label="Filter loans by status">
+                <button type="button" class="filter-chip is-active" data-loan-filter="ALL">All</button>
+                <button type="button" class="filter-chip" data-loan-filter="ACTIVE">Active</button>
+                <button type="button" class="filter-chip" data-loan-filter="DELINQUENT">Delinquent</button>
+                <button type="button" class="filter-chip" data-loan-filter="CLOSED">Closed</button>
+              </div>
+            </div>
+            <div id="loans-collection" class="collection-container"></div>
+          </section>
+        </main>
+      </div>
+
+      <nav class="bottom-nav" aria-label="Mobile navigation">
+        <button type="button" class="bottom-nav-item is-active" data-nav="overview" aria-current="page">
+          <span aria-hidden="true">◫</span>
+          <span>KPIs</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav="wallets">
+          <span aria-hidden="true">◈</span>
+          <span>Wallets</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav="loans">
+          <span aria-hidden="true">▤</span>
+          <span>Loans</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav="offers">
+          <span aria-hidden="true">✓</span>
+          <span id="mobile-offers-label">Offers (2)</span>
+        </button>
+      </nav>
+    </div>
+
+    <div id="hitl-drawer-backdrop" class="drawer-backdrop" hidden>
+      <aside
+        id="hitl-drawer"
+        class="hitl-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="drawer-title"
+      >
+        <div class="drawer-header">
+          <div>
+            <h2 id="drawer-title" class="card-title">Human Credit Offer Acceptance</h2>
+            <p id="drawer-subtitle" class="meta-text">LN-J2 Mandatory Disclosure &amp; Consent Gate</p>
+          </div>
+          <button
+            id="drawer-close-btn"
+            type="button"
+            class="btn btn-secondary icon-only-btn"
+            aria-label="Close credit offer review drawer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div id="drawer-body" class="drawer-body">
+          <div class="drawer-dry-run-note" role="note">
+            <strong>DRY-RUN MODE ACTIVE:</strong> Decisions update the seeded OpenAPI 3.1 read-model with full FAPI 2.0, Idempotency-Key, and W3C traceparent headers. No live external disbursement occurs.
+          </div>
+
+          <dl id="drawer-offer-summary" class="detail-grid"></dl>
+
+          <div class="drawer-schedule-block">
+            <h3 class="section-heading-sm">Instalment Schedule Preview</h3>
+            <ul id="drawer-schedule-list" class="schedule-list"></ul>
+          </div>
+
+          <form id="hitl-decision-form" class="decision-form" novalidate>
+            <div class="checkbox-row">
+              <input id="kfs-checkbox" type="checkbox" class="checkbox-input" />
+              <label for="kfs-checkbox" class="checkbox-label">
+                I confirm the Key Facts Statement (KFS), APR, fees, total repayable amount, and instalment schedule were disclosed and reviewed.
+              </label>
+            </div>
+
+            <div class="field-group">
+              <label for="reviewer-id-input" class="field-label">Reviewer / Borrower Identifier</label>
+              <input id="reviewer-id-input" type="text" class="text-input" value="borrower-cust_77" required />
+            </div>
+
+            <div class="field-group">
+              <label for="confirmation-phrase-input" class="field-label">
+                Confirmation Phrase (type <code>ACCEPT OFFER</code> to approve or <code>REJECT OFFER</code> to decline)
+              </label>
+              <input
+                id="confirmation-phrase-input"
+                type="text"
+                class="text-input"
+                placeholder="ACCEPT OFFER"
+                autocomplete="off"
+                required
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="decision-reason-input" class="field-label">Audit Rationale</label>
+              <textarea
+                id="decision-reason-input"
+                class="text-input textarea-input"
+                rows="2"
+                required
+              >Borrower verified principal, APR, and full repayment schedule</textarea>
+            </div>
+
+            <div id="drawer-error-alert" class="alert-banner" role="alert" hidden></div>
+
+            <div class="drawer-actions">
+              <button id="drawer-approve-btn" type="button" class="btn btn-primary">
+                Accept Credit Offer
+              </button>
+              <button id="drawer-reject-btn" type="button" class="btn btn-danger">
+                Reject Offer
+              </button>
+            </div>
+          </form>
+        </div>
+      </aside>
+    </div>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>

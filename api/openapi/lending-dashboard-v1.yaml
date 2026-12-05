@@ -1,0 +1,831 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: LEND Wallet & Lending Business Dashboard & HITL API
+  version: 1.0.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: >
+    Contract-first OpenAPI 3.1 specification for ELMS-40 (Wallet & Lending Business
+    Dashboard, Operational Health Telemetry, Portfolio Read-Models, and Mandatory
+    Human Credit-Offer Acceptance Gate LN-J1..J4) inside Core Banking Family 3 (LEND).
+servers:
+  - url: https://api.fintechbankx.internal
+    description: Internal Core Banking LEND Gateway
+security:
+  - FAPI2_DPoP: []
+paths:
+  /api/v1/lend/metrics:
+    get:
+      operationId: getLendingOperationalMetrics
+      summary: Read operational health telemetry for the Wallet & Lending HealthStrip
+      security:
+        - FAPI2_DPoP: [lend.dashboard.read]
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: Operational telemetry snapshot covering availability, latency, error rate, outbox depth, and job outcomes
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LendingMetricsView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/lend/dashboard/summary:
+    get:
+      operationId: getLendingDashboardSummary
+      summary: Read business KPI aggregates (LEND-KPI-01..05) and dry-run guardrail status
+      security:
+        - FAPI2_DPoP: [lend.dashboard.read]
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: Aggregated Wallet & Lending business KPI summary
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LendingDashboardSummaryView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/wallets:
+    get:
+      operationId: listWallets
+      summary: List customer wallets with top-up, checkout, BNPL utilisation, and cashback telemetry
+      security:
+        - FAPI2_DPoP: [lend.dashboard.read]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ACTIVE, SUSPENDED]
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: Wallet portfolio list
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletListResponse'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/loans:
+    get:
+      operationId: listLoans
+      summary: List lending portfolio records with instalment performance and PAR30 delinquency status
+      security:
+        - FAPI2_DPoP: [lend.dashboard.read]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ACTIVE, PENDING_HITL, DELINQUENT, CLOSED]
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: Loan portfolio list
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanListResponse'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/lend/mcp/hitl-approvals:
+    get:
+      operationId: listHitlOfferApprovals
+      summary: List human-in-the-loop credit offer acceptance requests (LN-J1..J4)
+      security:
+        - FAPI2_DPoP: [lend.dashboard.read]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [AWAIT_HUMAN, APPROVED, REJECTED]
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: Credit offer HITL queue
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitlApprovalListResponse'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/lend/mcp/hitl-approvals/{approvalId}/decide:
+    post:
+      operationId: decideHitlOfferApproval
+      summary: Record explicit human borrower/operator acceptance or rejection of a credit offer (LN-J1..J4)
+      security:
+        - FAPI2_DPoP: [lend.hitl.write]
+      parameters:
+        - name: approvalId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 3
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HitlOfferDecisionRequest'
+      responses:
+        '200':
+          description: Credit offer HITL decision recorded
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitlOfferApprovalView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+
+components:
+  securitySchemes:
+    FAPI2_DPoP:
+      type: oauth2
+      description: FAPI 2.0 OAuth2 with DPoP sender-constrained access tokens
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.fintechbankx.internal/oauth2/token
+          scopes:
+            lend.dashboard.read: Read Wallet & Lending KPIs, metrics, wallets, loans, and HITL offer queue
+            lend.hitl.write: Submit explicit human credit-offer acceptance or rejection decisions
+  parameters:
+    AuthorizationHeader:
+      name: Authorization
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^(DPoP|Bearer)\s+\S+$'
+    DpopHeader:
+      name: DPoP
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 10
+    FapiInteractionId:
+      name: X-FAPI-Interaction-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TraceparentRequired:
+      name: traceparent
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-zA-Z0-9_-]{16,64}$'
+  responses:
+    ProblemResponse:
+      description: RFC 9457 Problem Details error response
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    JobOutcomesView:
+      type: object
+      additionalProperties: false
+      required: [completedCount, failedCount, dryRunCount]
+      properties:
+        completedCount:
+          type: integer
+          minimum: 0
+        failedCount:
+          type: integer
+          minimum: 0
+        dryRunCount:
+          type: integer
+          minimum: 0
+
+    LendingMetricsView:
+      type: object
+      additionalProperties: false
+      required:
+        - serviceName
+        - environmentMode
+        - dryRun
+        - status
+        - availabilityPct
+        - latencyP95Ms
+        - latencyP99Ms
+        - underwritingLatencyP95Ms
+        - errorRatePct
+        - outboxDepth
+        - deadLetterCount
+        - jobOutcomes
+        - measuredAtUtc
+      properties:
+        serviceName:
+          type: string
+        environmentMode:
+          type: string
+          enum: [DRY_RUN, LIVE]
+        dryRun:
+          type: boolean
+        status:
+          type: string
+          enum: [HEALTHY, DEGRADED, OUTAGE]
+        availabilityPct:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        latencyP95Ms:
+          type: number
+          format: double
+          minimum: 0
+        latencyP99Ms:
+          type: number
+          format: double
+          minimum: 0
+        underwritingLatencyP95Ms:
+          type: number
+          format: double
+          minimum: 0
+        errorRatePct:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        outboxDepth:
+          type: integer
+          minimum: 0
+        deadLetterCount:
+          type: integer
+          minimum: 0
+        jobOutcomes:
+          $ref: '#/components/schemas/JobOutcomesView'
+        measuredAtUtc:
+          type: string
+          format: date-time
+
+    BusinessKpiCardView:
+      type: object
+      additionalProperties: false
+      required:
+        - kpiId
+        - name
+        - formattedValue
+        - deltaLabel
+        - definition
+        - dataSource
+        - owner
+        - targetBand
+        - status
+        - updatedAtUtc
+      properties:
+        kpiId:
+          type: string
+          pattern: '^LEND-KPI-0[1-5]$'
+        name:
+          type: string
+        formattedValue:
+          type: string
+        deltaLabel:
+          type: string
+        definition:
+          type: string
+        dataSource:
+          type: string
+        owner:
+          type: string
+        targetBand:
+          type: string
+        status:
+          type: string
+          enum: [OK, WARN, DANGER]
+        updatedAtUtc:
+          type: string
+          format: date-time
+
+    LendingDashboardSummaryView:
+      type: object
+      additionalProperties: false
+      required:
+        - asOfUtc
+        - currency
+        - dryRun
+        - externalPublishingEnabled
+        - walletTopUpsTotalAed
+        - walletCheckoutTotalAed
+        - walletRefundsTotalAed
+        - walletRefundRatioPct
+        - walletTopUpCount
+        - loanApplicationsCount
+        - approvedLoansCount
+        - underReviewLoansCount
+        - declinedLoansCount
+        - approvalRatePct
+        - kfsDisclosureCoveragePct
+        - humanOfferAcceptanceCompliancePct
+        - autonomousBindingsCount
+        - pendingHitlOffersCount
+        - acceptedHitlOffersCount
+        - instalmentOnTimeRatePct
+        - par30RatePct
+        - collectionsOpenCount
+        - dueInstalmentsCount
+        - paidOnTimeCount
+        - bnplLimitUtilizationPct
+        - bnplGrantedLimitTotalAed
+        - bnplOutstandingTotalAed
+        - cashbackEarnedTotalAed
+        - cashbackClawbackRatePct
+        - kpis
+      properties:
+        asOfUtc:
+          type: string
+          format: date-time
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        dryRun:
+          type: boolean
+        externalPublishingEnabled:
+          type: boolean
+        walletTopUpsTotalAed:
+          type: number
+          format: double
+        walletCheckoutTotalAed:
+          type: number
+          format: double
+        walletRefundsTotalAed:
+          type: number
+          format: double
+        walletRefundRatioPct:
+          type: number
+          format: double
+        walletTopUpCount:
+          type: integer
+        loanApplicationsCount:
+          type: integer
+        approvedLoansCount:
+          type: integer
+        underReviewLoansCount:
+          type: integer
+        declinedLoansCount:
+          type: integer
+        approvalRatePct:
+          type: number
+          format: double
+        kfsDisclosureCoveragePct:
+          type: number
+          format: double
+        humanOfferAcceptanceCompliancePct:
+          type: number
+          format: double
+        autonomousBindingsCount:
+          type: integer
+        pendingHitlOffersCount:
+          type: integer
+        acceptedHitlOffersCount:
+          type: integer
+        instalmentOnTimeRatePct:
+          type: number
+          format: double
+        par30RatePct:
+          type: number
+          format: double
+        collectionsOpenCount:
+          type: integer
+        dueInstalmentsCount:
+          type: integer
+        paidOnTimeCount:
+          type: integer
+        bnplLimitUtilizationPct:
+          type: number
+          format: double
+        bnplGrantedLimitTotalAed:
+          type: number
+          format: double
+        bnplOutstandingTotalAed:
+          type: number
+          format: double
+        cashbackEarnedTotalAed:
+          type: number
+          format: double
+        cashbackClawbackRatePct:
+          type: number
+          format: double
+        kpis:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/BusinessKpiCardView'
+
+    WalletSummaryView:
+      type: object
+      additionalProperties: false
+      required:
+        - walletId
+        - customerRef
+        - currency
+        - balanceAed
+        - topUpsTotalAed
+        - checkoutTotalAed
+        - refundsTotalAed
+        - bnplGrantedLimitAed
+        - bnplUtilizedAed
+        - bnplUtilizationPct
+        - cashbackBalanceAed
+        - nextInstalmentAed
+        - nextInstalmentDueDate
+        - status
+      properties:
+        walletId:
+          type: string
+        customerRef:
+          type: string
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        balanceAed:
+          type: number
+          format: double
+        topUpsTotalAed:
+          type: number
+          format: double
+        checkoutTotalAed:
+          type: number
+          format: double
+        refundsTotalAed:
+          type: number
+          format: double
+        bnplGrantedLimitAed:
+          type: number
+          format: double
+        bnplUtilizedAed:
+          type: number
+          format: double
+        bnplUtilizationPct:
+          type: number
+          format: double
+        cashbackBalanceAed:
+          type: number
+          format: double
+        nextInstalmentAed:
+          type: number
+          format: double
+        nextInstalmentDueDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [ACTIVE, SUSPENDED]
+
+    WalletListResponse:
+      type: object
+      additionalProperties: false
+      required: [items, totalCount, dryRun]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WalletSummaryView'
+        totalCount:
+          type: integer
+          minimum: 0
+        dryRun:
+          type: boolean
+
+    LoanSummaryView:
+      type: object
+      additionalProperties: false
+      required:
+        - loanId
+        - customerRef
+        - lenderName
+        - currency
+        - principalAed
+        - aprPct
+        - termMonths
+        - monthlyInstalmentAed
+        - paidInstalments
+        - totalInstalments
+        - daysPastDue
+        - delinquencyBucket
+        - status
+      properties:
+        loanId:
+          type: string
+        customerRef:
+          type: string
+        lenderName:
+          type: string
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        principalAed:
+          type: number
+          format: double
+        aprPct:
+          type: number
+          format: double
+        termMonths:
+          type: integer
+        monthlyInstalmentAed:
+          type: number
+          format: double
+        paidInstalments:
+          type: integer
+        totalInstalments:
+          type: integer
+        daysPastDue:
+          type: integer
+          minimum: 0
+        delinquencyBucket:
+          type: string
+          enum: [CURRENT, DPD_1_29, PAR_30_PLUS]
+        status:
+          type: string
+          enum: [ACTIVE, PENDING_HITL, DELINQUENT, CLOSED]
+
+    LoanListResponse:
+      type: object
+      additionalProperties: false
+      required: [items, totalCount, dryRun]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LoanSummaryView'
+        totalCount:
+          type: integer
+          minimum: 0
+        dryRun:
+          type: boolean
+
+    InstalmentScheduleItemView:
+      type: object
+      additionalProperties: false
+      required: [instalmentNumber, dueDate, amountAed]
+      properties:
+        instalmentNumber:
+          type: integer
+          minimum: 1
+        dueDate:
+          type: string
+          format: date
+        amountAed:
+          type: number
+          format: double
+
+    HitlOfferApprovalView:
+      type: object
+      additionalProperties: false
+      required:
+        - approvalId
+        - offerId
+        - requestId
+        - customerRef
+        - lenderName
+        - currency
+        - offerAmountAed
+        - aprPct
+        - feeTotalAed
+        - totalRepayableAed
+        - termMonths
+        - monthlyInstalmentAed
+        - kfsDisclosed
+        - mandateId
+        - traceparent
+        - status
+        - expiresAtUtc
+        - instalmentPreview
+      properties:
+        approvalId:
+          type: string
+        offerId:
+          type: string
+        requestId:
+          type: string
+        customerRef:
+          type: string
+        lenderName:
+          type: string
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        offerAmountAed:
+          type: number
+          format: double
+        aprPct:
+          type: number
+          format: double
+        feeTotalAed:
+          type: number
+          format: double
+        totalRepayableAed:
+          type: number
+          format: double
+        termMonths:
+          type: integer
+          minimum: 1
+        monthlyInstalmentAed:
+          type: number
+          format: double
+        kfsDisclosed:
+          type: boolean
+        mandateId:
+          type: string
+        traceparent:
+          type: string
+        status:
+          type: string
+          enum: [AWAIT_HUMAN, APPROVED, REJECTED]
+        expiresAtUtc:
+          type: string
+          format: date-time
+        decidedAtUtc:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        decidedBy:
+          type:
+            - string
+            - 'null'
+        decisionReason:
+          type:
+            - string
+            - 'null'
+        instalmentPreview:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/InstalmentScheduleItemView'
+
+    HitlApprovalListResponse:
+      type: object
+      additionalProperties: false
+      required: [items, totalCount, dryRun]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HitlOfferApprovalView'
+        totalCount:
+          type: integer
+          minimum: 0
+        dryRun:
+          type: boolean
+
+    HitlOfferDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, confirmationPhrase, reviewerId, kfsAcknowledged, reason]
+      properties:
+        decision:
+          type: string
+          enum: [APPROVE, REJECT]
+        confirmationPhrase:
+          type: string
+          minLength: 6
+          maxLength: 64
+        reviewerId:
+          type: string
+          minLength: 3
+          maxLength: 64
+        kfsAcknowledged:
+          type: boolean
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 280
+
+    ProblemDetail:
+      type: object
+      additionalProperties: false
+      required: [status, title, detail, code]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string

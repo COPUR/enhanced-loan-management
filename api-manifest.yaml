@@ -35,3 +35,9 @@ apis:
     specPath: api/asyncapi/merchant-bnpl-v1.yaml
     exposure: internal
     aspCatalogSlug: lend-merchant-bnpl-events
+  - id: lending-dashboard
+    kind: openapi
+    version: 1.0.0
+    specPath: api/openapi/lending-dashboard-v1.yaml
+    exposure: internal
+    aspCatalogSlug: lend-dashboard-ui

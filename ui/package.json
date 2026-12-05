@@ -1,0 +1,20 @@
+{
+  "name": "elms-40-lending-dashboard-ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Typed OpenAPI 3.1 client and responsive WCAG 2.2 AA Wallet & Lending Dashboard UI (ELMS-40)",
+  "scripts": {
+    "generate:api": "openapi-typescript ../api/openapi/lending-dashboard-v1.yaml -o src/generated/openapi.d.ts",
+    "build": "tsc --project tsconfig.json",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "test:contract": "node --test tests/openapi-contract.test.mjs",
+    "test:e2e": "node tests/e2e/run-playwright-verify.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "openapi-typescript": "7.13.0",
+    "playwright": "1.65.2",
+    "typescript": "5.9.3"
+  }
+}
