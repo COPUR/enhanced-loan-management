@@ -108,6 +108,51 @@
           <div id="global-error-banner" class="alert-banner" role="alert" hidden></div>
           <div id="global-status-live" class="sr-only" aria-live="polite"></div>
 
+          <section
+            id="operator-signin-panel"
+            class="spotlight-card"
+            aria-labelledby="signin-heading"
+            hidden
+          >
+            <div class="spotlight-header">
+              <div>
+                <h2 id="signin-heading" class="card-title">FAPI 2.0 + DPoP Operator Sign-In</h2>
+                <p class="meta-text">
+                  Authenticate against the local OIDC issuer. Your browser generates an in-memory ES256 DPoP keypair and never stores tokens in browser storage.
+                </p>
+              </div>
+              <span class="status-badge status-info">AUTH REQUIRED</span>
+            </div>
+            <form id="operator-signin-form" class="decision-form" novalidate>
+              <div class="field-group">
+                <label for="signin-username" class="field-label">Operator Username</label>
+                <input
+                  id="signin-username"
+                  type="text"
+                  class="text-input"
+                  autocomplete="username"
+                  required
+                />
+              </div>
+              <div class="field-group">
+                <label for="signin-password" class="field-label">Operator Password</label>
+                <input
+                  id="signin-password"
+                  type="password"
+                  class="text-input"
+                  autocomplete="current-password"
+                  required
+                />
+              </div>
+              <div id="signin-error-alert" class="alert-banner" role="alert" hidden></div>
+              <div class="spotlight-actions">
+                <button id="signin-submit-btn" type="submit" class="btn btn-primary">
+                  Sign in with DPoP
+                </button>
+              </div>
+            </form>
+          </section>
+
           <section id="health-strip-region" class="health-strip" role="region" aria-label="Operational Health">
             <div class="health-strip-header">
               <h2 class="section-heading-sm">Operational Health</h2>

@@ -84,10 +84,11 @@ export class LendingDashboardApiClient {
         const pathOnly = pathWithQuery.split("?")[0] ?? pathWithQuery;
         const interactionId = generateInteractionId();
         const traceparent = generateTraceparent();
+        const dpopProof = await this.credentials.createDpopProof(method, pathOnly, this.credentials.accessToken);
         const headers = {
             Accept: "application/json, application/problem+json",
             Authorization: `DPoP ${this.credentials.accessToken}`,
-            DPoP: this.credentials.createDpopProof(method, pathOnly),
+            DPoP: dpopProof,
             "X-FAPI-Interaction-ID": interactionId,
             traceparent,
         };

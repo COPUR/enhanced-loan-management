@@ -17,15 +17,53 @@ public class BnplInstalment {
     private Instant updatedAt;
 
     public BnplInstalment(int instalmentNumber, LocalDate dueDate, long amountMinorUnits, Instant now) {
+        this(instalmentNumber, dueDate, amountMinorUnits, BnplInstalmentStatus.SCHEDULED, 0, null, null, null, now);
+    }
+
+    private BnplInstalment(
+            int instalmentNumber,
+            LocalDate dueDate,
+            long amountMinorUnits,
+            BnplInstalmentStatus status,
+            int retryAttempt,
+            String collectionRef,
+            String lastFailureReason,
+            Instant nextRetryAtUtc,
+            Instant updatedAt) {
         if (instalmentNumber <= 0 || amountMinorUnits <= 0) {
             throw new IllegalArgumentException("Instalment number and amount must be positive");
         }
         this.instalmentNumber = instalmentNumber;
         this.dueDate = Objects.requireNonNull(dueDate, "dueDate must not be null");
         this.amountMinorUnits = amountMinorUnits;
-        this.status = BnplInstalmentStatus.SCHEDULED;
-        this.retryAttempt = 0;
-        this.updatedAt = Objects.requireNonNull(now, "now must not be null");
+        this.status = Objects.requireNonNull(status, "status must not be null");
+        this.retryAttempt = retryAttempt;
+        this.collectionRef = collectionRef;
+        this.lastFailureReason = lastFailureReason;
+        this.nextRetryAtUtc = nextRetryAtUtc;
+        this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
+    }
+
+    public static BnplInstalment rehydrate(
+            int instalmentNumber,
+            LocalDate dueDate,
+            long amountMinorUnits,
+            BnplInstalmentStatus status,
+            int retryAttempt,
+            String collectionRef,
+            String lastFailureReason,
+            Instant nextRetryAtUtc,
+            Instant updatedAt) {
+        return new BnplInstalment(
+                instalmentNumber,
+                dueDate,
+                amountMinorUnits,
+                status,
+                retryAttempt,
+                collectionRef,
+                lastFailureReason,
+                nextRetryAtUtc,
+                updatedAt);
     }
 
     public boolean isDueOnOrBefore(LocalDate asOfDate, Instant now) {

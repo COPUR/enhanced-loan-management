@@ -1,0 +1,14 @@
+{
+  "baseUrl": "http://localhost:18300",
+  "status": "PASS",
+  "steps": [
+    "step1_entry_and_unauth_401: PASS",
+    "step2_wrong_password_401: PASS",
+    "step3_ui_signin_dpop_kpis_hitl: PASS",
+    "step4_api_wallet_loan_bsmv_kkdf: PASS"
+  ],
+  "walletId": "WL-PROOF-675a33",
+  "loanId": "LN-PROOF-675a33",
+  "finalWalletBalanceMinor": 1050000,
+  "screenshot": "docs/evidence/lend-proof/lend-p0-ui-journey.png"
+}

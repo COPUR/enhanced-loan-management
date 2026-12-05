@@ -25,7 +25,7 @@ export const OPENAPI_ENDPOINTS = {
 
 export interface InMemorySessionCredentials {
   accessToken: string;
-  createDpopProof: (method: "GET" | "POST", path: string) => string;
+  createDpopProof: (method: "GET" | "POST", path: string, accessToken?: string) => string | Promise<string>;
 }
 
 export class LendingApiError extends Error {
@@ -131,10 +131,11 @@ export class LendingDashboardApiClient {
     const pathOnly = pathWithQuery.split("?")[0] ?? pathWithQuery;
     const interactionId = generateInteractionId();
     const traceparent = generateTraceparent();
+    const dpopProof = await this.credentials.createDpopProof(method, pathOnly, this.credentials.accessToken);
     const headers: Record<string, string> = {
       Accept: "application/json, application/problem+json",
       Authorization: `DPoP ${this.credentials.accessToken}`,
-      DPoP: this.credentials.createDpopProof(method, pathOnly),
+      DPoP: dpopProof,
       "X-FAPI-Interaction-ID": interactionId,
       traceparent,
     };

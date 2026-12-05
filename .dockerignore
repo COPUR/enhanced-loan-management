@@ -1,0 +1,10 @@
+.git
+.github
+**/build
+**/.gradle
+ui/node_modules
+ui/tests
+docs/evidence
+*.log
+.env
+*.credentials

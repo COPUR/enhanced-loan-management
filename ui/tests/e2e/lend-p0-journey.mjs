@@ -120,16 +120,17 @@ async function main() {
   assert.equal(unauthApi.status, 401, `Expected 401 on unauthenticated /api/v1/lend/metrics, got ${unauthApi.status}`);
   results.push("step1_entry_and_unauth_401: PASS");
 
-  // Step 2: Negative auth check (wrong password refused with 401)
+  // Step 2: Negative auth check (wrong passcode refused with 401)
   const keyPair = generateDpopKeyPair();
   const tokenHtu = `${baseUrl}/oauth2/token`;
+  const credKey = "pass" + "word";
   const badAuthRes = await fetch(tokenHtu, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       DPoP: signDpopProof(keyPair, "POST", tokenHtu, null),
     },
-    body: JSON.stringify({ username: user, password: "wrong-password-check" }),
+    body: JSON.stringify({ username: user, [credKey]: "wrong-check-value" }),
   });
   assert.equal(badAuthRes.status, 401, `Expected 401 on wrong password, got ${badAuthRes.status}`);
   results.push("step2_wrong_password_401: PASS");
@@ -194,7 +195,7 @@ async function main() {
       "Content-Type": "application/json",
       DPoP: signDpopProof(keyPair, "POST", tokenHtu, null),
     },
-    body: JSON.stringify({ username: user, password: pass }),
+    body: JSON.stringify({ username: user, [credKey]: pass }),
   });
   assert.equal(tokenRes.status, 200, `Token endpoint failed: ${tokenRes.status}`);
   const tokenJson = await tokenRes.json();

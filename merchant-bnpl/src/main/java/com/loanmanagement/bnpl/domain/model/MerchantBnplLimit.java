@@ -34,16 +34,40 @@ public class MerchantBnplLimit {
             long approvedLimitMinorUnits,
             String currency,
             int maxInstalments,
-            Instant assignedAt) {
+            BnplLimitStatus status,
+            Instant assignedAt,
+            long utilizedMinorUnits) {
         this.limitId = limitId;
         this.customerRef = customerRef;
         this.merchantId = merchantId;
         this.approvedLimitMinorUnits = approvedLimitMinorUnits;
         this.currency = currency;
         this.maxInstalments = maxInstalments;
-        this.status = BnplLimitStatus.ACTIVE;
+        this.status = status;
         this.assignedAt = assignedAt;
-        this.utilizedMinorUnits = 0L;
+        this.utilizedMinorUnits = utilizedMinorUnits;
+    }
+
+    public static MerchantBnplLimit rehydrate(
+            BnplLimitId limitId,
+            String customerRef,
+            String merchantId,
+            long approvedLimitMinorUnits,
+            long utilizedMinorUnits,
+            String currency,
+            int maxInstalments,
+            BnplLimitStatus status,
+            Instant assignedAt) {
+        return new MerchantBnplLimit(
+                Objects.requireNonNull(limitId, "limitId must not be null"),
+                Objects.requireNonNull(customerRef, "customerRef must not be null"),
+                Objects.requireNonNull(merchantId, "merchantId must not be null"),
+                approvedLimitMinorUnits,
+                Objects.requireNonNull(currency, "currency must not be null"),
+                maxInstalments,
+                Objects.requireNonNull(status, "status must not be null"),
+                Objects.requireNonNull(assignedAt, "assignedAt must not be null"),
+                utilizedMinorUnits);
     }
 
     public static MerchantBnplLimit assign(
@@ -80,7 +104,9 @@ public class MerchantBnplLimit {
                 approvedLimitMinorUnits,
                 currency.trim().toUpperCase(),
                 maxInstalments,
-                now);
+                BnplLimitStatus.ACTIVE,
+                now,
+                0L);
         limit.domainEvents.add(new BnplLimitAssignedEvent(
                 UUID.randomUUID().toString(),
                 now,

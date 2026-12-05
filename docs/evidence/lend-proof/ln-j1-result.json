@@ -1,0 +1,21 @@
+{
+  "journey": "LN-J1",
+  "baseUrl": "http://localhost:18300",
+  "status": "PASS",
+  "steps": [
+    "step1_lnj1_unauthenticated_401: PASS",
+    "step2_wrong_password_401: PASS",
+    "step3_ui_signin_dpop_loans_view: PASS",
+    "step4b_bnpl_limit_assigned: PASS",
+    "step4c_apr_bsmv_kkdf_disclosure: PASS",
+    "step4d_loan_instalment_plan_parity: PASS",
+    "step4e_bnpl_purchase_instalments: PASS",
+    "step4f_reject_over_12_and_over_limit: PASS"
+  ],
+  "walletId": "WL-LNJ1-bfcb06",
+  "limitId": "BNPL-LIM-FDE2BBB2",
+  "loanId": "LN-LNJ1-bfcb06",
+  "purchaseId": "BNPL-PUR-ABDDE084",
+  "totalRepaymentMinor": 636500,
+  "screenshot": "docs/evidence/lend-proof/ln-j1-ui-journey.png"
+}

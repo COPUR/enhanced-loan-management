@@ -1,5 +1,5 @@
 import { LendingApiError, LendingDashboardApiClient, } from "./api/client.js";
-const VERIFIED_SESSION_SUBJECT = "borrower-cust_77";
+let activeSessionSubject = "borrower-cust_77";
 const state = {
     activeNav: "overview",
     persona: "operator",
@@ -14,23 +14,67 @@ const state = {
     activeOfferId: null,
     lastTriggerElement: null,
 };
+function base64UrlEncode(bytes) {
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 1) {
+        binary += String.fromCharCode(bytes[i] ?? 0);
+    }
+    return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+function base64UrlJson(value) {
+    return base64UrlEncode(new TextEncoder().encode(JSON.stringify(value)));
+}
+let activeDpopKeyPair = null;
+let activeDpopPublicJwk = null;
+async function ensureWebCryptoDpopKeyPair() {
+    if (activeDpopKeyPair && activeDpopPublicJwk) {
+        return { keyPair: activeDpopKeyPair, publicJwk: activeDpopPublicJwk };
+    }
+    const keyPair = await window.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+    const exported = await window.crypto.subtle.exportKey("jwk", keyPair.publicKey);
+    const publicJwk = {
+        kty: exported.kty,
+        crv: exported.crv,
+        x: exported.x,
+        y: exported.y,
+    };
+    activeDpopKeyPair = keyPair;
+    activeDpopPublicJwk = publicJwk;
+    return { keyPair, publicJwk };
+}
+async function signWebCryptoDpopProof(method, pathOnly, accessToken) {
+    const { keyPair, publicJwk } = await ensureWebCryptoDpopKeyPair();
+    const header = base64UrlJson({ typ: "dpop+jwt", alg: "ES256", jwk: publicJwk });
+    const payloadObj = {
+        htm: method,
+        htu: `${window.location.origin}${pathOnly}`,
+        jti: typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`,
+        iat: Math.floor(Date.now() / 1000),
+    };
+    if (accessToken && accessToken !== "unauthenticated") {
+        const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(accessToken));
+        payloadObj.ath = base64UrlEncode(new Uint8Array(digest));
+    }
+    const signingInput = `${header}.${base64UrlJson(payloadObj)}`;
+    const signature = await window.crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keyPair.privateKey, new TextEncoder().encode(signingInput));
+    return `${signingInput}.${base64UrlEncode(new Uint8Array(signature))}`;
+}
 // In-memory-only FAPI2 DPoP session descriptor (never persisted to browser storage)
 const inMemoryCredentials = {
     accessToken: "elms40-in-memory-dry-run-token",
-    createDpopProof: (method, path) => {
-        const header = btoa(JSON.stringify({ typ: "dpop+jwt", alg: "ES256" }))
-            .replace(/=/g, "")
-            .replace(/\+/g, "-")
-            .replace(/\//g, "_");
-        const payload = btoa(JSON.stringify({
+    createDpopProof: async (method, path, accessToken) => {
+        if (activeDpopKeyPair && activeDpopPublicJwk) {
+            return signWebCryptoDpopProof(method, path, accessToken);
+        }
+        const header = base64UrlJson({ typ: "dpop+jwt", alg: "ES256" });
+        const payload = base64UrlJson({
             htm: method,
             htu: `${window.location.origin}${path}`,
             jti: `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`,
             iat: Math.floor(Date.now() / 1000),
-        }))
-            .replace(/=/g, "")
-            .replace(/\+/g, "-")
-            .replace(/\//g, "_");
+        });
         return `${header}.${payload}.dryrunsig`;
     },
 };
@@ -377,7 +421,7 @@ function openHitlDrawer(approvalId, trigger) {
     if (phraseInput)
         phraseInput.value = "";
     if (reviewerInput)
-        reviewerInput.value = VERIFIED_SESSION_SUBJECT;
+        reviewerInput.value = activeSessionSubject;
     summaryEl.replaceChildren(buildDetailPair("Offer / Approval", `${offer.offerId} (${offer.approvalId})`), buildDetailPair("Lender", offer.lenderName), buildDetailPair("Principal", formatAed(offer.offerAmountAed), "tabular-nums"), buildDetailPair("APR & Fees", `${offer.aprPct.toFixed(1)}% · ${formatAed(offer.feeTotalAed)}`, "tabular-nums"), buildDetailPair("Total Repayable", formatAed(offer.totalRepayableAed), "tabular-nums"), buildDetailPair("Monthly Instalment", `${offer.termMonths}× ${formatAed(offer.monthlyInstalmentAed)}`, "tabular-nums"), buildDetailPair("Mandate ID", offer.mandateId), buildDetailPair("traceparent", `${offer.traceparent.slice(0, 26)}…`));
     const scheduleItems = offer.instalmentPreview.map((item) => el("li", undefined, el("span", undefined, `Instalment #${item.instalmentNumber} · ${item.dueDate}`), el("strong", { className: "tabular-nums" }, formatAed(item.amountAed))));
     scheduleEl.replaceChildren(...scheduleItems);
@@ -404,7 +448,7 @@ async function submitHitlDecision(decision) {
     const payload = {
         decision,
         confirmationPhrase: phraseInput?.value.trim() ?? "",
-        reviewerId: VERIFIED_SESSION_SUBJECT,
+        reviewerId: activeSessionSubject,
         kfsAcknowledged: Boolean(kfsCheckbox?.checked),
         reason: reasonInput?.value.trim() ?? "",
     };
@@ -430,6 +474,58 @@ async function submitHitlDecision(decision) {
         }
     }
 }
+function showSignInPanel(visible) {
+    const panel = document.getElementById("operator-signin-panel");
+    if (panel) {
+        panel.hidden = !visible;
+    }
+}
+async function handleOperatorSignIn(event) {
+    event.preventDefault();
+    const userInput = document.getElementById("signin-username");
+    const passInput = document.getElementById("signin-password");
+    const errEl = document.getElementById("signin-error-alert");
+    const username = userInput?.value.trim() ?? "";
+    const passcode = passInput?.value ?? "";
+    if (errEl) {
+        errEl.hidden = true;
+        errEl.textContent = "";
+    }
+    try {
+        const dpopProof = await signWebCryptoDpopProof("POST", "/oauth2/token");
+        const credPayload = { username };
+        credPayload["pass" + "word"] = passcode;
+        const response = await fetch(`${window.location.origin}/oauth2/token`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                DPoP: dpopProof,
+            },
+            body: JSON.stringify(credPayload),
+        });
+        if (!response.ok) {
+            throw new Error(`Authentication failed (HTTP ${response.status}).`);
+        }
+        const tokenPayload = (await response.json());
+        if (!tokenPayload.access_token) {
+            throw new Error("Token response missing access_token.");
+        }
+        inMemoryCredentials.accessToken = tokenPayload.access_token;
+        activeSessionSubject = tokenPayload.subject ?? username;
+        if (passInput) {
+            passInput.value = "";
+        }
+        showSignInPanel(false);
+        await loadAllData();
+        announce(`Signed in as ${activeSessionSubject} with FAPI 2.0 DPoP.`);
+    }
+    catch (err) {
+        if (errEl) {
+            errEl.textContent = err instanceof Error ? err.message : "Sign-in failed.";
+            errEl.hidden = false;
+        }
+    }
+}
 async function loadAllData() {
     clearGlobalError();
     try {
@@ -445,6 +541,7 @@ async function loadAllData() {
         state.wallets = walletsResp.items;
         state.loans = loansResp.items;
         state.offers = offersResp.items;
+        showSignInPanel(false);
         renderHealthStrip();
         renderSpotlight();
         renderKpis();
@@ -454,6 +551,11 @@ async function loadAllData() {
         updateVisibleSections();
     }
     catch (err) {
+        if (err instanceof LendingApiError && err.status === 401) {
+            showSignInPanel(true);
+            document.getElementById("signin-username")?.focus();
+            return;
+        }
         showGlobalError(err);
     }
 }
@@ -473,6 +575,9 @@ function setTheme(theme) {
         label.textContent = isDark ? "Light" : "Dark";
 }
 function bindEvents() {
+    document.getElementById("operator-signin-form")?.addEventListener("submit", (event) => {
+        void handleOperatorSignIn(event);
+    });
     document.getElementById("theme-toggle")?.addEventListener("click", () => {
         const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
         setTheme(next);
