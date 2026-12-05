@@ -1,0 +1,181 @@
+name: publication-guardrails
+
+on:
+  pull_request:
+    branches: [main, dev, staging]
+  push:
+    branches: ["main", "dev", "staging"]
+
+permissions:
+  contents: read
+
+jobs:
+  local-path-leak-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect local path or identity leakage (changed files only)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "pull_request" ] && [ -n "${BASE_REF:-}" ]; then
+            DIFF_RANGE="origin/${BASE_REF}...HEAD"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            DIFF_RANGE="HEAD~1..HEAD"
+          else
+            DIFF_RANGE="HEAD"
+          fi
+
+          DIFF_RANGE="$DIFF_RANGE" python3 - <<'PY'
+          import os, pathlib, re, subprocess, sys
+          diff_range = os.environ["DIFF_RANGE"]
+          raw = subprocess.check_output(
+              ["git", "diff", "--name-only", "-z", "--diff-filter=ACMR", diff_range]
+          )
+          pattern = re.compile(r"/Users/|\\Users\\|/home/|alicopur")
+          excluded_prefixes = (".git/", "build/", ".gradle/", "node_modules/")
+          self_file = ".github/workflows/publication-guardrails.yml"
+          hits = []
+          for entry in raw.split(b"\0"):
+              if not entry:
+                  continue
+              rel = entry.decode("utf-8", errors="surrogateescape")
+              if rel == self_file or rel.startswith(excluded_prefixes) or "/build/" in rel or "/.gradle/" in rel or "/node_modules/" in rel:
+                  continue
+              p = pathlib.Path(rel)
+              if not p.is_file():
+                  continue
+              data = p.read_bytes()
+              if b"\0" in data:
+                  continue
+              for idx, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1):
+                  if pattern.search(line):
+                      hits.append(f"{rel}:{idx}")
+          if hits:
+              print("Local path / identity leakage detected:", file=sys.stderr)
+              for h in hits:
+                  print(h, file=sys.stderr)
+              sys.exit(1)
+          print("Local path / identity leak check passed on changed files.")
+          PY
+
+  secret-pattern-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan secret-like patterns (changed files only)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "pull_request" ] && [ -n "${BASE_REF:-}" ]; then
+            DIFF_RANGE="origin/${BASE_REF}...HEAD"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            DIFF_RANGE="HEAD~1..HEAD"
+          else
+            DIFF_RANGE="HEAD"
+          fi
+
+          DIFF_RANGE="$DIFF_RANGE" python3 - <<'PY'
+          import os, pathlib, re, subprocess, sys
+          diff_range = os.environ["DIFF_RANGE"]
+          raw = subprocess.check_output(
+              ["git", "diff", "--name-only", "-z", "--diff-filter=ACMR", diff_range]
+          )
+          pattern = re.compile(
+              r"BEGIN (?:RSA|EC|OPENSSH|PRIVATE KEY)|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|secret[_-]?key|password\s*[:=]"
+          )
+          excluded_prefixes = (".git/", "build/", ".gradle/", "node_modules/")
+          self_file = ".github/workflows/publication-guardrails.yml"
+          hits = []
+          for entry in raw.split(b"\0"):
+              if not entry:
+                  continue
+              rel = entry.decode("utf-8", errors="surrogateescape")
+              if rel == self_file or rel.startswith(excluded_prefixes) or "/build/" in rel or "/.gradle/" in rel or "/node_modules/" in rel:
+                  continue
+              p = pathlib.Path(rel)
+              if not p.is_file():
+                  continue
+              data = p.read_bytes()
+              if b"\0" in data:
+                  continue
+              for idx, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1):
+                  if pattern.search(line):
+                      hits.append(f"{rel}:{idx}")
+          if hits:
+              print("Potential secret pattern detected:", file=sys.stderr)
+              for h in hits:
+                  print(h, file=sys.stderr)
+              sys.exit(1)
+          print("Secret-pattern scan passed on changed files.")
+          PY
+
+  readme-doc-link-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Validate changed README local links
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "pull_request" ] && [ -n "${BASE_REF:-}" ]; then
+            DIFF_RANGE="origin/${BASE_REF}...HEAD"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            DIFF_RANGE="HEAD~1..HEAD"
+          else
+            DIFF_RANGE="HEAD"
+          fi
+
+          DIFF_RANGE="$DIFF_RANGE" node <<'JS'
+          const { execFileSync } = require('child_process');
+          const fs = require('fs');
+          const path = require('path');
+
+          const diffRange = process.env.DIFF_RANGE;
+          const raw = execFileSync('git', ['diff', '--name-only', '-z', '--diff-filter=ACMR', diffRange]);
+          const changed = raw.toString('utf8').split('\0').filter(Boolean);
+          const readmes = changed.filter((f) => path.basename(f).toLowerCase() === 'readme.md' && fs.existsSync(f));
+
+          let bad = 0;
+          for (const file of readmes) {
+            const txt = fs.readFileSync(file, 'utf8');
+            for (const m of txt.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
+              const link = m[1];
+              const p = link.split('#')[0];
+              if (!p || /^https?:\/\//.test(p) || /^mailto:/.test(p) || p.startsWith('#')) continue;
+              const target = path.resolve(path.dirname(file), p);
+              if (!fs.existsSync(target)) {
+                console.error(file + ': missing link target -> ' + link);
+                bad++;
+              }
+            }
+          }
+          console.log(`Checked ${readmes.length} changed README file(s); broken links=${bad}`);
+          if (bad > 0) process.exit(1);
+          JS
