@@ -2,6 +2,7 @@ package com.loanmanagement.acceptance.support;
 
 import com.loanmanagement.acceptance.application.LendContracts.PreContractDisclosureResponse;
 import com.loanmanagement.acceptance.support.Fapi2DpopClient.HttpResult;
+import com.loanmanagement.acceptance.support.OpenApiContractVerifier.ContractVerificationResult;
 import io.cucumber.spring.ScenarioScope;
 import org.springframework.stereotype.Component;
 
@@ -29,6 +30,7 @@ public class ScenarioContext {
     private String bnplFundingRef = "card-s-1";
     private String replayFirstResultBody;
     private int replayFirstStatus;
+    private ContractVerificationResult lastContractVerification;
 
     public HttpResult lastResponse() {
         return lastResponse;
@@ -137,5 +139,13 @@ public class ScenarioContext {
 
     public String replayFirstResultBody() {
         return replayFirstResultBody;
+    }
+
+    public ContractVerificationResult lastContractVerification() {
+        return lastContractVerification;
+    }
+
+    public void setLastContractVerification(ContractVerificationResult lastContractVerification) {
+        this.lastContractVerification = lastContractVerification;
     }
 }

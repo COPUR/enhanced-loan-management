@@ -12,6 +12,7 @@ import com.loanmanagement.acceptance.application.LendContracts.StandaloneAcceptO
 import com.loanmanagement.acceptance.application.LendCoreService;
 import com.loanmanagement.acceptance.domain.TurkishConsumerCreditCalculator;
 import com.loanmanagement.acceptance.infrastructure.MutableLendClock;
+import com.loanmanagement.acceptance.steps.ParameterTypes.MoneyAmount;
 import com.loanmanagement.acceptance.support.Fapi2DpopClient;
 import com.loanmanagement.acceptance.support.Fapi2DpopClient.HttpResult;
 import com.loanmanagement.acceptance.support.KafkaEventProbe;
@@ -76,8 +77,12 @@ public class LendSteps {
         balanceSeededInScenario = false;
     }
 
-    @When("shopper {quoted} opens wallet {quoted}")
-    public void shopperOpensWallet(String shopper, String walletId) throws Exception {
+    @When("shopper {string} {opens} wallet {string}")
+    public void shopperOpensWallet(String shopper, String verb, String walletId) throws Exception {
+        shopperOpensWallet(shopper, walletId);
+    }
+
+    private void shopperOpensWallet(String shopper, String walletId) throws Exception {
         actedInScenario = true;
         String idemKey = "idem-open-" + UUID.randomUUID();
         String path = "/api/v1/wallets";
@@ -89,11 +94,17 @@ public class LendSteps {
         kafkaEventProbe.drainNow();
     }
 
+    @Given("shopper {string} owns wallet {string}")
     @Given("shopper {quoted} owns active wallet {quoted}")
     public void shopperOwnsActiveWallet(String shopper, String walletId) throws Exception {
         ensureCustomerKyc(shopper, true);
         ensureWalletOpened(shopper, walletId, "TRY");
         kafkaEventProbe.resetCursorToEnd();
+    }
+
+    @Given("wallet {string} has a balance of {money}")
+    public void walletHasBalance(String walletId, MoneyAmount money) throws Exception {
+        walletHasBalance(walletId, money.amountStr(), money.currency());
     }
 
     @Given("wallet {quoted} has a balance of {quoted} {word}")
@@ -112,6 +123,16 @@ public class LendSteps {
         JsonNode json = objectMapper.readTree(res.body());
         assertThat(json.get("balanceMinorUnits").asLong()).isEqualTo(expectedMinor);
         assertThat(json.get("currency").asText()).isEqualTo(currency);
+    }
+
+    @When("shopper {string} {topsUp} wallet {string} with {money} by card as top-up {string}")
+    public void shopperTopsUpWalletV11(
+            String shopper,
+            String verb,
+            String walletId,
+            MoneyAmount money,
+            String idempotencyKey) throws Exception {
+        shopperTopsUpWallet(shopper, walletId, money.amountStr(), money.currency(), idempotencyKey);
     }
 
     @When("shopper {quoted} tops up wallet {quoted} with {quoted} {word} by card with idempotency key {quoted}")
@@ -144,6 +165,16 @@ public class LendSteps {
         kafkaEventProbe.drainNow();
     }
 
+    @When("shopper {string} {pays} {money} at checkout from wallet {string} for order {string}")
+    public void shopperPaysAtCheckoutV11(
+            String shopper,
+            String verb,
+            MoneyAmount money,
+            String walletId,
+            String orderId) throws Exception {
+        shopperPaysAtCheckout(shopper, money.amountStr(), money.currency(), walletId, orderId);
+    }
+
     @When("shopper {quoted} pays {quoted} {word} at checkout from wallet {quoted} for order {quoted}")
     public void shopperPaysAtCheckout(
             String shopper,
@@ -167,7 +198,7 @@ public class LendSteps {
         kafkaEventProbe.drainNow();
     }
 
-    @When("the merchant refunds order {quoted} to wallet {quoted}")
+    @When("the merchant refunds order {string} to wallet {string}")
     public void merchantRefundsOrder(String orderId, String walletId) throws Exception {
         actedInScenario = true;
         String idemKey = "idem-refund-" + UUID.randomUUID();
@@ -178,6 +209,11 @@ public class LendSteps {
         assertThat(res.status()).isEqualTo(200);
         context.setLastRequest("POST", path, body, idemKey, res);
         kafkaEventProbe.drainNow();
+    }
+
+    @When("the merchant refunds {money} of order {string} to wallet {string}")
+    public void merchantRefundsSpecificAmountV11(MoneyAmount money, String orderId, String walletId) throws Exception {
+        merchantRefundsSpecificAmount(money.amountStr(), money.currency(), orderId, walletId);
     }
 
     @When("the merchant refunds {quoted} {word} of order {quoted} to wallet {quoted}")
@@ -197,7 +233,7 @@ public class LendSteps {
         kafkaEventProbe.drainNow();
     }
 
-    @Given("partner banks {quoted} are onboarded")
+    @Given("partner banks {string} are onboarded")
     public void partnerBanksOnboarded(String banksCsv) {
         TestcontainersStack.resetWireMockDefaults();
         List<String> banks = Arrays.stream(banksCsv.split(","))
@@ -214,6 +250,17 @@ public class LendSteps {
         if (banks.contains("bank-b")) {
             context.bankAliasByOfferBankCode().put("YAPI_KREDI", "bank-b");
         }
+    }
+
+    @When("shopper {string} {requests} loan offers for {money} over {int} months {withWithout} data-sharing consent")
+    public void shopperRequestsLoanOffersV11(
+            String shopper,
+            String verb,
+            MoneyAmount money,
+            int termMonths,
+            String consentMode) throws Exception {
+        actedInScenario = true;
+        requestLoanOffers(shopper, money.amountStr(), money.currency(), termMonths, "with".equals(consentMode));
     }
 
     @When("shopper {quoted} requests loan offers for {quoted} {word} over {int} months with data-sharing consent")
@@ -236,6 +283,7 @@ public class LendSteps {
         requestLoanOffers(shopper, amountStr, currency, termMonths, false);
     }
 
+    @Given("shopper {string} has received loan offers {int} days ago")
     @Given("shopper {quoted} received offers {int} days ago")
     public void shopperReceivedOffersDaysAgo(String shopper, int daysAgo) throws Exception {
         businessClock.rewind(Duration.ofDays(daysAgo));
@@ -243,6 +291,15 @@ public class LendSteps {
         assertThat(context.lastResponse().status()).isEqualTo(201);
         businessClock.reset();
         kafkaEventProbe.resetCursorToEnd();
+    }
+
+    @When("the {job} runs")
+    public void namedJobRuns(String job) throws Exception {
+        switch (job) {
+            case "offer expiry check" -> offerExpiryJobRuns();
+            case "BNPL collection for the first due date" -> bnplCollectionRunExecutesOnFirstDueDate();
+            default -> throw new IllegalArgumentException("Unsupported LEND job: " + job);
+        }
     }
 
     @When("the offer expiry job runs")
@@ -256,6 +313,7 @@ public class LendSteps {
         kafkaEventProbe.drainNow();
     }
 
+    @Then("offers from {string} have been received")
     @Then("offers from {quoted} are received")
     public void offersFromBanksAreReceived(String banksCsv) {
         List<String> expectedBanks = Arrays.stream(banksCsv.split(","))
@@ -265,8 +323,12 @@ public class LendSteps {
         assertThat(context.offerIdsByBankAlias().keySet()).containsAll(expectedBanks);
     }
 
-    @When("shopper {quoted} accepts the offer from {quoted}")
-    public void shopperAcceptsOfferFromBank(String shopper, String bankAlias) throws Exception {
+    @When("shopper {string} {accepts} the offer from {string}")
+    public void shopperAcceptsOfferFromBankV11(String shopper, String verb, String bankAlias) throws Exception {
+        shopperAcceptsOfferFromBank(shopper, bankAlias);
+    }
+
+    private void shopperAcceptsOfferFromBank(String shopper, String bankAlias) throws Exception {
         actedInScenario = true;
         if (context.lastOfferRequestId() == null || !context.offerIdsByBankAlias().containsKey(bankAlias)) {
             requestLoanOffers(shopper, "20000.00", "TRY", 12, true);
@@ -284,6 +346,11 @@ public class LendSteps {
         kafkaEventProbe.drainNow();
     }
 
+    @Then("the offer from {string} can no longer be accepted")
+    public void offerCanNoLongerBeAccepted(String bankAlias) throws Exception {
+        acceptingOfferRejectedWithStatus(bankAlias, 409);
+    }
+
     @Then("accepting the offer from {quoted} is rejected with status {int}")
     public void acceptingOfferRejectedWithStatus(String bankAlias, int expectedStatus) throws Exception {
         String reqId = context.lastOfferRequestId();
@@ -295,6 +362,11 @@ public class LendSteps {
         HttpResult res = client.request("POST", baseUrl(), path, body, idemKey, context.activeMandateId());
         assertThat(res.status()).isEqualTo(expectedStatus);
         context.setLastRequest("POST", path, body, idemKey, res);
+    }
+
+    @When("a pre-contract disclosure is requested for {money} at a monthly rate of {percent} over {int} months")
+    public void disclosureRequestedV11(MoneyAmount money, String ratePercent, int termMonths) throws Exception {
+        disclosureRequested(money.amountStr(), money.currency(), ratePercent, termMonths);
     }
 
     @When("a disclosure is requested for {quoted} {word} at monthly rate {quoted} over {int} months")
@@ -332,20 +404,29 @@ public class LendSteps {
         assertThat(fetched.status()).isEqualTo(200);
     }
 
-    @Given("no disclosure exists for offer {quoted}")
+    @Given("no disclosure exists for offer {string}")
     public void noDisclosureExistsForOffer(String offerId) {
         jdbcTemplate.update("DELETE FROM lend_disclosures WHERE offer_ref = ?", offerId);
     }
 
-    @When("shopper {quoted} accepts offer {quoted}")
-    public void shopperAcceptsStandaloneOffer(String shopper, String offerId) throws Exception {
+    @When("shopper {string} {accepts} offer {string}")
+    public void shopperAcceptsStandaloneOfferV11(String shopper, String verb, String offerId) throws Exception {
+        shopperAcceptsStandaloneOffer(shopper, offerId);
+    }
+
+    private void shopperAcceptsStandaloneOffer(String shopper, String offerId) throws Exception {
         actedInScenario = true;
-        String path = "/api/v1/loan-marketplace/offers/" + offerId + "/accept";
+        String path = "/api/v1/acceptance/offers/" + offerId + "/accept";
         String body = objectMapper.writeValueAsString(
                 new StandaloneAcceptOfferRequest(shopper, true, "human-" + shopper));
         HttpResult res = client.request(
                 "POST", baseUrl(), path, body, "idem-std-acc-" + UUID.randomUUID(), context.activeMandateId());
         context.setLastRequest("POST", path, body, null, res);
+    }
+
+    @Given("loan {string} of {money} over {int} months has been disbursed")
+    public void loanIsDisbursedV11(String loanId, MoneyAmount money, int termMonths) throws Exception {
+        loanIsDisbursed(loanId, money.amountStr(), money.currency(), termMonths);
     }
 
     @Given("loan {quoted} of {quoted} {word} over {int} months is disbursed")
@@ -354,7 +435,7 @@ public class LendSteps {
         String body = objectMapper.writeValueAsString(
                 new DisburseLoanRequest(loanId, "s-1", principalMinor, 349, termMonths, currency));
         HttpResult res = client.request(
-                "POST", baseUrl(), "/api/v1/loans", body,
+                "POST", baseUrl(), "/api/v1/acceptance/loans", body,
                 "idem-loan-disb-" + UUID.randomUUID(), context.activeMandateId());
         assertThat(res.status()).isEqualTo(201);
         JsonNode json = objectMapper.readTree(res.body());
@@ -362,7 +443,7 @@ public class LendSteps {
         context.setExpectedLoanRepaymentMinor(json.get("totalRepaymentMinor").asLong());
     }
 
-    @When("the borrower views the instalments of loan {quoted}")
+    @When("the borrower views the instalments of loan {string}")
     public void borrowerViewsInstalments(String loanId) {
         actedInScenario = true;
         String path = "/api/v1/loans/" + loanId + "/installments";
@@ -389,8 +470,12 @@ public class LendSteps {
         assertThat(sum).isEqualTo(context.expectedLoanRepaymentMinor());
     }
 
-    @When("the borrower pays off loan {quoted} in full")
-    public void borrowerPaysOffLoanInFull(String loanId) throws Exception {
+    @When("the borrower {pays} off loan {string} in full")
+    public void borrowerPaysOffLoanInFullV11(String verb, String loanId) throws Exception {
+        borrowerPaysOffLoanInFull(loanId);
+    }
+
+    private void borrowerPaysOffLoanInFull(String loanId) throws Exception {
         actedInScenario = true;
         HttpResult loanRes = client.request("GET", baseUrl(), "/api/v1/loans/" + loanId, null, null, null);
         assertThat(loanRes.status()).isEqualTo(200);
@@ -404,11 +489,16 @@ public class LendSteps {
         kafkaEventProbe.drainNow();
     }
 
-    @Then("loan {quoted} has status {quoted}")
+    @Then("loan {string} has status {string}")
     public void loanHasStatus(String loanId, String expectedStatus) throws Exception {
         HttpResult res = client.request("GET", baseUrl(), "/api/v1/loans/" + loanId, null, null, null);
         assertThat(res.status()).isEqualTo(200);
         assertThat(objectMapper.readTree(res.body()).get("status").asText()).isEqualTo(expectedStatus);
+    }
+
+    @When("the borrower {pays} {money} towards loan {string}")
+    public void borrowerPaysAmountTowardsLoanV11(String verb, MoneyAmount money, String loanId) throws Exception {
+        borrowerPaysAmountTowardsLoan(money.amountStr(), money.currency(), loanId);
     }
 
     @When("the borrower pays {quoted} {word} towards loan {quoted}")
@@ -420,6 +510,11 @@ public class LendSteps {
         HttpResult res = client.request(
                 "POST", baseUrl(), path, body, "idem-loan-pay-" + UUID.randomUUID(), context.activeMandateId());
         context.setLastRequest("POST", path, body, null, res);
+    }
+
+    @Given("shopper {string} has a BNPL limit of {money}")
+    public void shopperHasBnplLimitV11(String shopper, MoneyAmount money) throws Exception {
+        shopperHasBnplLimit(shopper, money.amountStr(), money.currency());
     }
 
     @Given("shopper {quoted} has a BNPL limit of {quoted} {word}")
@@ -434,6 +529,11 @@ public class LendSteps {
         String limitId = objectMapper.readTree(res.body()).get("limitId").asText();
         context.setLastBnplLimitId(limitId);
         kafkaEventProbe.resetCursorToEnd();
+    }
+
+    @Given("the card of shopper {string} will be declined")
+    public void cardOfShopperDeclinesV11(String shopper) throws Exception {
+        shoppersCardDeclines();
     }
 
     @Given("the shopper's card declines")
@@ -456,6 +556,15 @@ public class LendSteps {
                 "idem-bnpl-dun-" + UUID.randomUUID(), context.activeMandateId());
         assertThat(res.status()).isEqualTo(201);
         kafkaEventProbe.resetCursorToEnd();
+    }
+
+    @When("shopper {string} {buys} for {money} in {int} instalments on the BNPL limit")
+    public void shopperBuysOnBnplLimitV11(
+            String shopper,
+            String verb,
+            MoneyAmount money,
+            int instalmentsCount) throws Exception {
+        shopperBuysOnBnplLimit(shopper, money.amountStr(), money.currency(), instalmentsCount);
     }
 
     @When("shopper {quoted} buys for {quoted} {word} in {int} instalments on the BNPL limit")
@@ -532,7 +641,7 @@ public class LendSteps {
 
     private void ensureCustomerKyc(String customerRef, boolean passed) {
         HttpResult res = client.request(
-                "PUT", baseUrl(), "/api/v1/customers/" + customerRef + "/kyc",
+                "PUT", baseUrl(), "/api/v1/acceptance/customers/" + customerRef + "/kyc",
                 "{\"kycPassed\":" + passed + "}", null, context.activeMandateId());
         assertThat(res.status()).isEqualTo(204);
     }

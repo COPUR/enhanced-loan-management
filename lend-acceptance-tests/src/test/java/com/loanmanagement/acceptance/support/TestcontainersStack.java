@@ -14,8 +14,15 @@ public final class TestcontainersStack {
 
     private static final Network LEND_NETWORK = Network.newNetwork();
 
+    private static final String POSTGRES_IMAGE =
+            "postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d";
+    private static final String KAFKA_IMAGE =
+            "confluentinc/cp-kafka@sha256:187dac6627e7906c350f5f8c982f80ce735ff1a0e571a20de6000a309a12ce63";
+    private static final String REDIS_IMAGE =
+            "redis@sha256:d146f83b1e0f02fc27c26a50cee39338c736674c5959db84363e6ae3cd9e02d2";
+
     public static final PostgreSQLContainer<?> POSTGRES =
-            new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"))
+            new PostgreSQLContainer<>(DockerImageName.parse(POSTGRES_IMAGE).asCompatibleSubstituteFor("postgres"))
                     .withNetwork(LEND_NETWORK)
                     .withNetworkAliases("lend-postgres")
                     .withDatabaseName("lend_acceptance")
@@ -23,13 +30,13 @@ public final class TestcontainersStack {
                     .withPassword("lend_secret");
 
     public static final ConfluentKafkaContainer KAFKA =
-            new ConfluentKafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.4.0"))
+            new ConfluentKafkaContainer(DockerImageName.parse(KAFKA_IMAGE).asCompatibleSubstituteFor("confluentinc/cp-kafka"))
                     .withNetwork(LEND_NETWORK)
                     .withNetworkAliases("lend-kafka");
 
     @SuppressWarnings("resource")
     public static final GenericContainer<?> REDIS =
-            new GenericContainer<>(DockerImageName.parse("redis:7.4-alpine"))
+            new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE).asCompatibleSubstituteFor("redis"))
                     .withNetwork(LEND_NETWORK)
                     .withNetworkAliases("lend-redis")
                     .withExposedPorts(6379);

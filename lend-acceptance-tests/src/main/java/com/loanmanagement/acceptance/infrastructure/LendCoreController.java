@@ -42,7 +42,7 @@ public class LendCoreController {
         this.lendCoreService = lendCoreService;
     }
 
-    @PutMapping("/customers/{customerRef}/kyc")
+    @PutMapping("/acceptance/customers/{customerRef}/kyc")
     @PreAuthorize("hasAuthority('SCOPE_lend.wallet.write')")
     public ResponseEntity<Void> setKyc(
             @PathVariable("customerRef") String customerRef,
@@ -68,7 +68,7 @@ public class LendCoreController {
         return ResponseEntity.ok(lendCoreService.getWallet(walletId));
     }
 
-    @PatchMapping("/wallets/{walletId}/state")
+    @PatchMapping("/acceptance/wallets/{walletId}/state")
     @PreAuthorize("hasAuthority('SCOPE_lend.wallet.write')")
     public ResponseEntity<WalletResponse> updateWalletState(
             @PathVariable("walletId") String walletId,
@@ -127,7 +127,7 @@ public class LendCoreController {
         return ResponseEntity.ok(lendCoreService.getDisclosure(disclosureId));
     }
 
-    @PostMapping("/loan-marketplace/offers/{offerId}/accept")
+    @PostMapping("/acceptance/offers/{offerId}/accept")
     @PreAuthorize("hasAuthority('SCOPE_lend.marketplace.write')")
     public ResponseEntity<String> acceptStandaloneOffer(
             @PathVariable("offerId") String offerId,
@@ -135,7 +135,7 @@ public class LendCoreController {
         return ResponseEntity.ok(lendCoreService.acceptStandaloneOfferWithDisclosureCheck(offerId));
     }
 
-    @PostMapping("/loans")
+    @PostMapping("/acceptance/loans")
     @PreAuthorize("hasAuthority('SCOPE_lend.loan.write')")
     public ResponseEntity<LoanSummaryView> disburseLoan(@Valid @RequestBody DisburseLoanRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(lendCoreService.disburseLoan(req));

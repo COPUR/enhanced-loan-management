@@ -381,7 +381,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx -y gherkin-lint -c .gherkin-lintrc src/test/resources/features/lend/*.feature
+          npx -y gherkin-lint@4.2.4 -c .gherkin-lintrc src/test/resources/features/lend/*.feature src/test/resources/features/lend/adm/*.feature
 
       - name: Run @mvp and @smoke acceptance regression
         shell: bash
@@ -389,11 +389,11 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon :lend-acceptance-tests:test --rerun-tasks -Dcucumber.filter.tags='@mvp and @smoke'
 
-      - name: Run full @lend acceptance suite and JaCoCo >= 85%
+      - name: Run full @lend MVP + v0.1 ADM-G acceptance suite and JaCoCo >= 85%
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='@lend'
+          ./gradlew --no-daemon :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='@lend and (not (@adm-prelim or @adm-a or @adm-b or @adm-c or @adm-d or @adm-e or @adm-f or @adm-g or @adm-h) or (@adm-g and @mvp-v0.1))'
 
       - name: Score LEND shippability report
         if: always()
@@ -404,6 +404,7 @@ jobs:
             python3 tools/score.py \
               --features src/test/resources/features \
               --gates gates.json \
+              --by-phase \
               --md lend-acceptance-tests/build/reports/lend-score.md \
               --json lend-acceptance-tests/build/reports/lend-score.json \
               target/cucumber.json

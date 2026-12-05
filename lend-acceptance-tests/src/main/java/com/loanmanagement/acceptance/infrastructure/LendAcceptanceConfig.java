@@ -193,7 +193,7 @@ public class LendAcceptanceConfig {
 
         return http
                 .securityMatcher(
-                        "/api/v1/customers/**",
+                        "/api/v1/acceptance/**",
                         "/api/v1/wallets/**",
                         "/api/v1/credit-compliance/**",
                         "/api/v1/loans/**",
