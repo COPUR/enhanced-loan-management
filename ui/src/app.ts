@@ -1,0 +1,967 @@
+import {
+  LendingApiError,
+  LendingDashboardApiClient,
+  type BusinessKpiCardView,
+  type HitlOfferApprovalView,
+  type LendingDashboardSummaryView,
+  type LendingMetricsView,
+  type LoanSummaryView,
+  type WalletSummaryView,
+} from "./api/client.js";
+
+type NavSection = "overview" | "wallets" | "loans" | "offers";
+type Persona = "operator" | "customer";
+
+interface DashboardState {
+  activeNav: NavSection;
+  persona: Persona;
+  offerFilter: "ALL" | "AWAIT_HUMAN" | "APPROVED" | "REJECTED";
+  walletFilter: "ALL" | "ACTIVE" | "SUSPENDED";
+  loanFilter: "ALL" | "ACTIVE" | "DELINQUENT" | "CLOSED";
+  metrics: LendingMetricsView | null;
+  summary: LendingDashboardSummaryView | null;
+  wallets: WalletSummaryView[];
+  loans: LoanSummaryView[];
+  offers: HitlOfferApprovalView[];
+  activeOfferId: string | null;
+  lastTriggerElement: HTMLElement | null;
+}
+
+const VERIFIED_SESSION_SUBJECT = "borrower-cust_77";
+
+const state: DashboardState = {
+  activeNav: "overview",
+  persona: "operator",
+  offerFilter: "ALL",
+  walletFilter: "ALL",
+  loanFilter: "ALL",
+  metrics: null,
+  summary: null,
+  wallets: [],
+  loans: [],
+  offers: [],
+  activeOfferId: null,
+  lastTriggerElement: null,
+};
+
+// In-memory-only FAPI2 DPoP session descriptor (never persisted to browser storage)
+const inMemoryCredentials = {
+  accessToken: "elms40-in-memory-dry-run-token",
+  createDpopProof: (method: "GET" | "POST", path: string): string => {
+    const header = btoa(JSON.stringify({ typ: "dpop+jwt", alg: "ES256" }))
+      .replace(/=/g, "")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_");
+    const payload = btoa(
+      JSON.stringify({
+        htm: method,
+        htu: `${window.location.origin}${path}`,
+        jti: `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`,
+        iat: Math.floor(Date.now() / 1000),
+      }),
+    )
+      .replace(/=/g, "")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_");
+    return `${header}.${payload}.dryrunsig`;
+  },
+};
+
+const apiClient = new LendingDashboardApiClient(window.location.origin, inMemoryCredentials);
+
+type ChildNodeLike = Node | string | number | null | undefined;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs?: Record<string, string | boolean | undefined>,
+  ...children: ChildNodeLike[]
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (attrs) {
+    for (const [key, val] of Object.entries(attrs)) {
+      if (val === undefined || val === false) continue;
+      if (val === true) {
+        node.setAttribute(key, "");
+      } else if (key === "className") {
+        node.className = val;
+      } else {
+        node.setAttribute(key, val);
+      }
+    }
+  }
+  for (const child of children) {
+    if (child === null || child === undefined) continue;
+    if (typeof child === "string" || typeof child === "number") {
+      node.appendChild(document.createTextNode(String(child)));
+    } else {
+      node.appendChild(child);
+    }
+  }
+  return node;
+}
+
+function formatAed(amount: number): string {
+  return `AED ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function progressWidthClass(pct: number): string {
+  const clamped = Math.min(100, Math.max(0, pct));
+  const step = Math.round(clamped / 5) * 5;
+  return `pct-${step}`;
+}
+
+function statusBadgeClass(status: string): string {
+  switch (status) {
+    case "OK":
+    case "HEALTHY":
+    case "ACTIVE":
+    case "APPROVED":
+    case "CURRENT":
+    case "CLOSED":
+      return "status-ok";
+    case "WARN":
+    case "DEGRADED":
+    case "AWAIT_HUMAN":
+    case "PENDING_HITL":
+    case "DPD_1_29":
+      return "status-warn";
+    case "DANGER":
+    case "OUTAGE":
+    case "REJECTED":
+    case "SUSPENDED":
+    case "DELINQUENT":
+    case "PAR_30_PLUS":
+    case "DECLINED":
+      return "status-danger";
+    default:
+      return "status-neutral";
+  }
+}
+
+function badgeIcon(status: string): string {
+  const cls = statusBadgeClass(status);
+  if (cls === "status-ok") return "✓";
+  if (cls === "status-warn") return "!";
+  if (cls === "status-danger") return "×";
+  return "•";
+}
+
+function buildStatusBadge(status: string, customLabel?: string): HTMLSpanElement {
+  const label = customLabel ?? status;
+  return el(
+    "span",
+    { className: `status-badge ${statusBadgeClass(status)}` },
+    el("span", { "aria-hidden": "true" }, badgeIcon(status)),
+    ` ${label}`,
+  );
+}
+
+function buildProgressBar(pct: number, ariaLabel: string): HTMLDivElement {
+  return el(
+    "div",
+    {
+      className: "progress-track",
+      role: "progressbar",
+      "aria-label": ariaLabel,
+      "aria-valuemin": "0",
+      "aria-valuemax": "100",
+      "aria-valuenow": String(Math.round(pct)),
+    },
+    el("div", { className: `progress-fill ${progressWidthClass(pct)}` }),
+  );
+}
+
+function buildDetailPair(label: string, value: ChildNodeLike, valueClass?: string): HTMLDivElement {
+  return el("div", undefined, el("dt", undefined, label), el("dd", { className: valueClass }, value));
+}
+
+function announce(message: string): void {
+  const live = document.getElementById("global-status-live");
+  if (live) {
+    live.textContent = message;
+  }
+}
+
+function showGlobalError(err: unknown): void {
+  const banner = document.getElementById("global-error-banner");
+  if (!banner) return;
+  const detail =
+    err instanceof LendingApiError
+      ? `${err.code} (HTTP ${err.status}): ${err.detail} · traceparent=${err.traceparent}`
+      : err instanceof Error
+        ? err.message
+        : "Unable to load lending telemetry.";
+
+  const retryBtn = el("button", { id: "error-retry-btn", type: "button", className: "btn btn-secondary" }, "Retry Request");
+  retryBtn.addEventListener("click", () => {
+    void loadAllData();
+  });
+
+  banner.replaceChildren(
+    el("div", undefined, el("strong", undefined, "OpenAPI Telemetry Error")),
+    el("div", undefined, detail),
+    el("div", undefined, retryBtn),
+  );
+  banner.hidden = false;
+}
+
+function clearGlobalError(): void {
+  const banner = document.getElementById("global-error-banner");
+  if (banner) {
+    banner.hidden = true;
+    banner.replaceChildren();
+  }
+}
+
+function renderHealthStrip(): void {
+  const grid = document.getElementById("health-strip-grid");
+  const measuredAt = document.getElementById("health-measured-at");
+  const dryRunBadge = document.getElementById("dry-run-badge");
+  if (!grid || !state.metrics) return;
+
+  const m = state.metrics;
+  grid.setAttribute("aria-busy", "false");
+  if (measuredAt) {
+    measuredAt.textContent = `Updated ${m.measuredAtUtc} · ${m.serviceName}`;
+  }
+  if (dryRunBadge) {
+    dryRunBadge.textContent = m.dryRun ? "! DRY-RUN · PUBLISHING OFF" : "✓ LIVE MODE";
+    dryRunBadge.className = `status-badge ${m.dryRun ? "status-warn" : "status-ok"}`;
+  }
+
+  const pills = [
+    el(
+      "div",
+      { className: "health-pill" },
+      el("span", { className: "health-pill-label" }, "Availability"),
+      el("span", { className: "health-pill-value tabular-nums" }, `${m.availabilityPct.toFixed(2)}%`),
+      el("span", { className: "health-pill-sub" }, buildStatusBadge(m.status)),
+    ),
+    el(
+      "div",
+      { className: "health-pill" },
+      el("span", { className: "health-pill-label" }, "Latency p95"),
+      el("span", { className: "health-pill-value tabular-nums" }, `${m.latencyP95Ms.toFixed(1)} ms`),
+      el(
+        "span",
+        { className: "health-pill-sub tabular-nums" },
+        `p99 ${m.latencyP99Ms.toFixed(0)} ms · UW ${m.underwritingLatencyP95Ms.toFixed(0)} ms`,
+      ),
+    ),
+    el(
+      "div",
+      { className: "health-pill" },
+      el("span", { className: "health-pill-label" }, "Error Rate"),
+      el("span", { className: "health-pill-value tabular-nums" }, `${m.errorRatePct.toFixed(2)}%`),
+      el("span", { className: "health-pill-sub" }, "Target < 0.20% (5xx)"),
+    ),
+    el(
+      "div",
+      { className: "health-pill" },
+      el("span", { className: "health-pill-label" }, "Outbox Depth"),
+      el("span", { className: "health-pill-value tabular-nums" }, `${m.outboxDepth} queued`),
+      el("span", { className: "health-pill-sub tabular-nums" }, `DLQ: ${m.deadLetterCount}`),
+    ),
+    el(
+      "div",
+      { className: "health-pill" },
+      el("span", { className: "health-pill-label" }, "Job Outcomes"),
+      el(
+        "span",
+        { className: "health-pill-value tabular-nums" },
+        `${m.jobOutcomes.completedCount} ok / ${m.jobOutcomes.failedCount} err`,
+      ),
+      el("span", { className: "health-pill-sub tabular-nums" }, `${m.jobOutcomes.dryRunCount} dry-run verified`),
+    ),
+  ];
+
+  grid.replaceChildren(...pills);
+}
+
+function renderSpotlight(): void {
+  const wallet = state.wallets[0];
+  if (!wallet) return;
+  const meta = document.getElementById("spotlight-meta");
+  const statusEl = document.getElementById("spotlight-status");
+  const balEl = document.getElementById("spotlight-balance");
+  const nextEl = document.getElementById("spotlight-next-instalment");
+  const bnplText = document.getElementById("spotlight-bnpl-text");
+  const bnplBar = document.getElementById("spotlight-bnpl-bar");
+  const bnplFill = document.getElementById("spotlight-bnpl-fill");
+
+  if (meta) meta.textContent = `Wallet ${wallet.walletId} · Customer ${wallet.customerRef}`;
+  if (statusEl) {
+    statusEl.className = `status-badge ${statusBadgeClass(wallet.status)}`;
+    statusEl.textContent = `${badgeIcon(wallet.status)} ${wallet.status}`;
+  }
+  if (balEl) balEl.textContent = formatAed(wallet.balanceAed);
+  if (nextEl) nextEl.textContent = `${formatAed(wallet.nextInstalmentAed)} · ${wallet.nextInstalmentDueDate}`;
+  if (bnplText) {
+    bnplText.textContent = `${wallet.bnplUtilizationPct.toFixed(1)}% — ${formatAed(wallet.bnplUtilizedAed)} of ${formatAed(wallet.bnplGrantedLimitAed)}`;
+  }
+  if (bnplBar) {
+    bnplBar.setAttribute("aria-valuenow", String(Math.round(wallet.bnplUtilizationPct)));
+  }
+  if (bnplFill) {
+    bnplFill.className = `progress-fill ${progressWidthClass(wallet.bnplUtilizationPct)}`;
+  }
+}
+
+function renderKpis(): void {
+  const grid = document.getElementById("kpi-grid");
+  if (!grid || !state.summary) return;
+  grid.setAttribute("aria-busy", "false");
+
+  const isDryRun = Boolean(state.summary.dryRun);
+  const cards = state.summary.kpis.map((kpi: BusinessKpiCardView) => {
+    const panelId = `kpi-panel-${kpi.kpiId}`;
+    const disclosure = el(
+      "div",
+      { id: panelId, className: "kpi-disclosure", hidden: true },
+      el("div", undefined, el("strong", undefined, "Definition: "), kpi.definition),
+      el("div", undefined, el("strong", undefined, "Data Source: "), el("code", undefined, kpi.dataSource)),
+      el("div", undefined, el("strong", undefined, "Owner: "), kpi.owner),
+      el("div", undefined, el("strong", undefined, "Target Band: "), kpi.targetBand),
+    );
+
+    const infoBtn = el(
+      "button",
+      {
+        type: "button",
+        className: "kpi-info-btn",
+        "aria-expanded": "false",
+        "aria-controls": panelId,
+        "aria-label": `Inspect ${kpi.kpiId} definition, OpenAPI source, and owner`,
+      },
+      "i",
+    );
+    infoBtn.addEventListener("click", () => {
+      const expanded = infoBtn.getAttribute("aria-expanded") === "true";
+      infoBtn.setAttribute("aria-expanded", String(!expanded));
+      disclosure.hidden = expanded;
+    });
+
+    return el(
+      "article",
+      { className: "kpi-card", "data-kpi-id": kpi.kpiId },
+      el(
+        "div",
+        { className: "kpi-card-header" },
+        el(
+          "div",
+          { className: "kpi-title-wrap" },
+          el("span", { className: "kpi-id" }, kpi.kpiId),
+          el("h3", { className: "kpi-name" }, kpi.name),
+        ),
+        infoBtn,
+      ),
+      el("div", { className: "kpi-value tabular-nums" }, kpi.formattedValue),
+      el(
+        "div",
+        { className: "kpi-delta-row" },
+        el("span", { className: "kpi-delta-text" }, kpi.deltaLabel),
+        buildStatusBadge(kpi.status),
+      ),
+      disclosure,
+      el(
+        "div",
+        { className: "kpi-footer" },
+        el("span", undefined, `Updated ${kpi.updatedAtUtc}`),
+        buildStatusBadge(isDryRun ? "WARN" : "OK", isDryRun ? "DRY-RUN" : "LIVE"),
+      ),
+    );
+  });
+
+  grid.replaceChildren(...cards);
+}
+
+function renderOffers(): void {
+  const container = document.getElementById("offers-collection");
+  if (!container) return;
+
+  const pendingCount = state.offers.filter((o) => o.status === "AWAIT_HUMAN").length;
+  const sidebarBadge = document.getElementById("sidebar-offers-count");
+  const mobileLabel = document.getElementById("mobile-offers-label");
+  if (sidebarBadge) sidebarBadge.textContent = String(pendingCount);
+  if (mobileLabel) mobileLabel.textContent = `Offers (${pendingCount})`;
+
+  const filtered =
+    state.offerFilter === "ALL"
+      ? state.offers
+      : state.offers.filter((o) => o.status === state.offerFilter);
+
+  if (filtered.length === 0) {
+    container.replaceChildren(el("div", { className: "empty-state" }, "No credit offers match the selected status filter."));
+    return;
+  }
+
+  const desktopRows = filtered.map((o) => {
+    let actionNode: Node;
+    if (o.status === "AWAIT_HUMAN") {
+      const btn = el(
+        "button",
+        { type: "button", className: "btn btn-primary open-hitl-btn", "data-approval-id": o.approvalId },
+        "Review & Accept Offer",
+      );
+      btn.addEventListener("click", () => openHitlDrawer(o.approvalId, btn));
+      actionNode = btn;
+    } else {
+      actionNode = el("span", { className: "meta-text" }, `Decided by ${o.decidedBy ?? "human"}`);
+    }
+
+    return el(
+      "tr",
+      undefined,
+      el("td", undefined, el("strong", undefined, o.offerId), el("br"), el("span", { className: "meta-text" }, o.approvalId)),
+      el("td", undefined, o.customerRef, el("br"), el("span", { className: "meta-text" }, o.lenderName)),
+      el(
+        "td",
+        { className: "tabular-nums" },
+        formatAed(o.offerAmountAed),
+        el("br"),
+        el("span", { className: "meta-text" }, `Total ${formatAed(o.totalRepayableAed)}`),
+      ),
+      el("td", { className: "tabular-nums" }, `${o.termMonths} mo · ${o.aprPct.toFixed(1)}% APR`),
+      el("td", undefined, buildStatusBadge(o.status)),
+      el("td", undefined, actionNode),
+    );
+  });
+
+  const desktopTable = el(
+    "div",
+    {
+      className: "desktop-table-wrap",
+      tabindex: "0",
+      role: "region",
+      "aria-label": "Credit offers table",
+    },
+    el(
+      "table",
+      { className: "data-table" },
+      el(
+        "thead",
+        undefined,
+        el(
+          "tr",
+          undefined,
+          el("th", { scope: "col" }, "Offer / Approval"),
+          el("th", { scope: "col" }, "Customer & Lender"),
+          el("th", { scope: "col" }, "Principal & Total"),
+          el("th", { scope: "col" }, "Term & APR"),
+          el("th", { scope: "col" }, "Gate Status"),
+          el("th", { scope: "col" }, "Action"),
+        ),
+      ),
+      el("tbody", undefined, ...desktopRows),
+    ),
+  );
+
+  const mobileCards = filtered.map((o) => {
+    let actionNode: Node;
+    if (o.status === "AWAIT_HUMAN") {
+      const btn = el(
+        "button",
+        { type: "button", className: "btn btn-primary open-hitl-btn", "data-approval-id": o.approvalId },
+        "Review & Human Accept Offer",
+      );
+      btn.addEventListener("click", () => openHitlDrawer(o.approvalId, btn));
+      actionNode = btn;
+    } else {
+      actionNode = el(
+        "p",
+        { className: "meta-text" },
+        `Decision recorded by ${o.decidedBy ?? "human"} (${o.decisionReason ?? ""})`,
+      );
+    }
+
+    return el(
+      "article",
+      { className: "mobile-record-card" },
+      el(
+        "div",
+        { className: "mobile-record-head" },
+        el(
+          "div",
+          undefined,
+          el("h3", { className: "card-title" }, `${o.offerId} · ${formatAed(o.offerAmountAed)}`),
+          el("p", { className: "meta-text" }, `${o.lenderName} · ${o.customerRef}`),
+        ),
+        buildStatusBadge(o.status),
+      ),
+      el(
+        "dl",
+        { className: "mobile-record-dl" },
+        buildDetailPair("Schedule", `${o.termMonths}× ${formatAed(o.monthlyInstalmentAed)}`, "tabular-nums"),
+        buildDetailPair("Total Repayable", `${formatAed(o.totalRepayableAed)} (${o.aprPct.toFixed(1)}% APR)`, "tabular-nums"),
+        buildDetailPair("KFS Disclosure", o.kfsDisclosed ? "Disclosed" : "Pending"),
+        buildDetailPair("Mandate", o.mandateId),
+      ),
+      actionNode,
+    );
+  });
+
+  container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
+}
+
+function renderWallets(): void {
+  const container = document.getElementById("wallets-collection");
+  if (!container) return;
+
+  const filtered =
+    state.walletFilter === "ALL"
+      ? state.wallets
+      : state.wallets.filter((w) => w.status === state.walletFilter);
+
+  if (filtered.length === 0) {
+    container.replaceChildren(el("div", { className: "empty-state" }, "No wallets match the selected filter."));
+    return;
+  }
+
+  const desktopRows = filtered.map((w) =>
+    el(
+      "tr",
+      undefined,
+      el("td", undefined, el("strong", undefined, w.walletId), el("br"), el("span", { className: "meta-text" }, w.customerRef)),
+      el("td", { className: "tabular-nums" }, formatAed(w.balanceAed)),
+      el(
+        "td",
+        { className: "tabular-nums" },
+        formatAed(w.topUpsTotalAed),
+        el("br"),
+        el("span", { className: "meta-text" }, `Checkout ${formatAed(w.checkoutTotalAed)}`),
+      ),
+      el(
+        "td",
+        undefined,
+        el(
+          "div",
+          { className: "progress-numeric tabular-nums" },
+          `${w.bnplUtilizationPct.toFixed(1)}% (${formatAed(w.bnplUtilizedAed)} / ${formatAed(w.bnplGrantedLimitAed)})`,
+        ),
+        buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`),
+      ),
+      el("td", { className: "tabular-nums" }, formatAed(w.cashbackBalanceAed)),
+      el("td", undefined, buildStatusBadge(w.status)),
+    ),
+  );
+
+  const desktopTable = el(
+    "div",
+    {
+      className: "desktop-table-wrap",
+      tabindex: "0",
+      role: "region",
+      "aria-label": "Wallets table",
+    },
+    el(
+      "table",
+      { className: "data-table" },
+      el(
+        "thead",
+        undefined,
+        el(
+          "tr",
+          undefined,
+          el("th", { scope: "col" }, "Wallet & Customer"),
+          el("th", { scope: "col" }, "Balance"),
+          el("th", { scope: "col" }, "Top-Ups & Checkout"),
+          el("th", { scope: "col" }, "BNPL Limit Utilisation"),
+          el("th", { scope: "col" }, "Cashback"),
+          el("th", { scope: "col" }, "Status"),
+        ),
+      ),
+      el("tbody", undefined, ...desktopRows),
+    ),
+  );
+
+  const mobileCards = filtered.map((w) =>
+    el(
+      "article",
+      { className: "mobile-record-card" },
+      el(
+        "div",
+        { className: "mobile-record-head" },
+        el(
+          "div",
+          undefined,
+          el("h3", { className: "card-title" }, `${w.walletId} · ${w.customerRef}`),
+          el("p", { className: "meta-text" }, `Next instalment ${formatAed(w.nextInstalmentAed)} · ${w.nextInstalmentDueDate}`),
+        ),
+        buildStatusBadge(w.status),
+      ),
+      el(
+        "dl",
+        { className: "mobile-record-dl" },
+        buildDetailPair("Wallet Balance", formatAed(w.balanceAed), "tabular-nums"),
+        buildDetailPair("Top-Ups Total", formatAed(w.topUpsTotalAed), "tabular-nums"),
+        buildDetailPair("Cashback", formatAed(w.cashbackBalanceAed), "tabular-nums"),
+        buildDetailPair("BNPL Utilised", `${w.bnplUtilizationPct.toFixed(1)}%`, "tabular-nums"),
+      ),
+      buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`),
+    ),
+  );
+
+  container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
+}
+
+function renderLoans(): void {
+  const container = document.getElementById("loans-collection");
+  if (!container) return;
+
+  const filtered =
+    state.loanFilter === "ALL"
+      ? state.loans
+      : state.loans.filter((l) => l.status === state.loanFilter);
+
+  if (filtered.length === 0) {
+    container.replaceChildren(el("div", { className: "empty-state" }, "No loans match the selected status filter."));
+    return;
+  }
+
+  const desktopRows = filtered.map((l) =>
+    el(
+      "tr",
+      undefined,
+      el("td", undefined, el("strong", undefined, l.loanId), el("br"), el("span", { className: "meta-text" }, l.customerRef)),
+      el("td", undefined, l.lenderName),
+      el(
+        "td",
+        { className: "tabular-nums" },
+        formatAed(l.principalAed),
+        el("br"),
+        el("span", { className: "meta-text" }, `${l.aprPct.toFixed(1)}% APR`),
+      ),
+      el(
+        "td",
+        { className: "tabular-nums" },
+        `${l.paidInstalments} / ${l.totalInstalments} paid`,
+        el("br"),
+        el("span", { className: "meta-text" }, `${formatAed(l.monthlyInstalmentAed)}/mo`),
+      ),
+      el(
+        "td",
+        undefined,
+        buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.delinquencyBucket} (${l.daysPastDue}d)` : "CURRENT"),
+      ),
+      el("td", undefined, buildStatusBadge(l.status)),
+    ),
+  );
+
+  const desktopTable = el(
+    "div",
+    {
+      className: "desktop-table-wrap",
+      tabindex: "0",
+      role: "region",
+      "aria-label": "Loans table",
+    },
+    el(
+      "table",
+      { className: "data-table" },
+      el(
+        "thead",
+        undefined,
+        el(
+          "tr",
+          undefined,
+          el("th", { scope: "col" }, "Loan & Customer"),
+          el("th", { scope: "col" }, "Lender"),
+          el("th", { scope: "col" }, "Principal & APR"),
+          el("th", { scope: "col" }, "Instalments"),
+          el("th", { scope: "col" }, "Delinquency"),
+          el("th", { scope: "col" }, "Status"),
+        ),
+      ),
+      el("tbody", undefined, ...desktopRows),
+    ),
+  );
+
+  const mobileCards = filtered.map((l) =>
+    el(
+      "article",
+      { className: "mobile-record-card" },
+      el(
+        "div",
+        { className: "mobile-record-head" },
+        el(
+          "div",
+          undefined,
+          el("h3", { className: "card-title" }, `${l.loanId} · ${formatAed(l.principalAed)}`),
+          el("p", { className: "meta-text" }, `${l.lenderName} · ${l.customerRef}`),
+        ),
+        buildStatusBadge(l.status),
+      ),
+      el(
+        "dl",
+        { className: "mobile-record-dl" },
+        buildDetailPair("Instalments", `${l.paidInstalments} / ${l.totalInstalments} paid`, "tabular-nums"),
+        buildDetailPair("Monthly", formatAed(l.monthlyInstalmentAed), "tabular-nums"),
+        buildDetailPair("APR", `${l.aprPct.toFixed(1)}%`, "tabular-nums"),
+        buildDetailPair(
+          "Delinquency",
+          buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.daysPastDue}d DPD` : "CURRENT"),
+        ),
+      ),
+    ),
+  );
+
+  container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
+}
+
+function updateVisibleSections(): void {
+  const kpiSec = document.getElementById("section-kpis");
+  const offersSec = document.getElementById("section-offers");
+  const walletsSec = document.getElementById("section-wallets");
+  const loansSec = document.getElementById("section-loans");
+  const spotlight = document.getElementById("customer-wallet-spotlight");
+
+  const nav = state.activeNav;
+  if (spotlight) spotlight.hidden = nav !== "overview" && nav !== "wallets";
+  if (kpiSec) kpiSec.hidden = nav !== "overview";
+  if (offersSec) offersSec.hidden = nav !== "overview" && nav !== "offers";
+  if (walletsSec) walletsSec.hidden = nav !== "overview" && nav !== "wallets";
+  if (loansSec) loansSec.hidden = nav !== "overview" && nav !== "loans";
+
+  document.querySelectorAll<HTMLButtonElement>("[data-nav]").forEach((btn) => {
+    const active = btn.dataset.nav === nav;
+    btn.classList.toggle("is-active", active);
+    if (active) {
+      btn.setAttribute("aria-current", "page");
+    } else {
+      btn.removeAttribute("aria-current");
+    }
+  });
+}
+
+function openHitlDrawer(approvalId: string, trigger: HTMLElement): void {
+  const offer = state.offers.find((o) => o.approvalId === approvalId);
+  const backdrop = document.getElementById("hitl-drawer-backdrop");
+  const summaryEl = document.getElementById("drawer-offer-summary");
+  const scheduleEl = document.getElementById("drawer-schedule-list");
+  const errorEl = document.getElementById("drawer-error-alert");
+  const kfsCheckbox = document.getElementById("kfs-checkbox") as HTMLInputElement | null;
+  const phraseInput = document.getElementById("confirmation-phrase-input") as HTMLInputElement | null;
+  const reviewerInput = document.getElementById("reviewer-id-input") as HTMLInputElement | null;
+
+  if (!offer || !backdrop || !summaryEl || !scheduleEl) return;
+
+  state.activeOfferId = offer.approvalId;
+  state.lastTriggerElement = trigger;
+
+  if (errorEl) {
+    errorEl.hidden = true;
+    errorEl.textContent = "";
+  }
+  if (kfsCheckbox) kfsCheckbox.checked = false;
+  if (phraseInput) phraseInput.value = "";
+  if (reviewerInput) reviewerInput.value = VERIFIED_SESSION_SUBJECT;
+
+  summaryEl.replaceChildren(
+    buildDetailPair("Offer / Approval", `${offer.offerId} (${offer.approvalId})`),
+    buildDetailPair("Lender", offer.lenderName),
+    buildDetailPair("Principal", formatAed(offer.offerAmountAed), "tabular-nums"),
+    buildDetailPair("APR & Fees", `${offer.aprPct.toFixed(1)}% · ${formatAed(offer.feeTotalAed)}`, "tabular-nums"),
+    buildDetailPair("Total Repayable", formatAed(offer.totalRepayableAed), "tabular-nums"),
+    buildDetailPair("Monthly Instalment", `${offer.termMonths}× ${formatAed(offer.monthlyInstalmentAed)}`, "tabular-nums"),
+    buildDetailPair("Mandate ID", offer.mandateId),
+    buildDetailPair("traceparent", `${offer.traceparent.slice(0, 26)}…`),
+  );
+
+  const scheduleItems = offer.instalmentPreview.map((item) =>
+    el(
+      "li",
+      undefined,
+      el("span", undefined, `Instalment #${item.instalmentNumber} · ${item.dueDate}`),
+      el("strong", { className: "tabular-nums" }, formatAed(item.amountAed)),
+    ),
+  );
+  scheduleEl.replaceChildren(...scheduleItems);
+
+  backdrop.hidden = false;
+  document.getElementById("drawer-close-btn")?.focus();
+  announce(`Opened human credit offer acceptance drawer for ${offer.offerId}.`);
+}
+
+function closeHitlDrawer(): void {
+  const backdrop = document.getElementById("hitl-drawer-backdrop");
+  if (backdrop) {
+    backdrop.hidden = true;
+  }
+  state.activeOfferId = null;
+  state.lastTriggerElement?.focus();
+  state.lastTriggerElement = null;
+}
+
+async function submitHitlDecision(decision: "APPROVE" | "REJECT"): Promise<void> {
+  if (!state.activeOfferId) return;
+  const kfsCheckbox = document.getElementById("kfs-checkbox") as HTMLInputElement | null;
+  const phraseInput = document.getElementById("confirmation-phrase-input") as HTMLInputElement | null;
+  const reasonInput = document.getElementById("decision-reason-input") as HTMLTextAreaElement | null;
+  const errorEl = document.getElementById("drawer-error-alert");
+
+  const payload = {
+    decision,
+    confirmationPhrase: phraseInput?.value.trim() ?? "",
+    reviewerId: VERIFIED_SESSION_SUBJECT,
+    kfsAcknowledged: Boolean(kfsCheckbox?.checked),
+    reason: reasonInput?.value.trim() ?? "",
+  };
+
+  try {
+    if (errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+    }
+    const updated = await apiClient.decideHitlApproval(state.activeOfferId, payload);
+    closeHitlDrawer();
+    await loadAllData();
+    announce(`Offer ${updated.offerId} marked ${updated.status} by ${updated.decidedBy ?? "human"}.`);
+  } catch (err) {
+    if (errorEl) {
+      errorEl.textContent =
+        err instanceof LendingApiError
+          ? `${err.code}: ${err.detail}`
+          : err instanceof Error
+            ? err.message
+            : "Decision could not be submitted.";
+      errorEl.hidden = false;
+    }
+  }
+}
+
+async function loadAllData(): Promise<void> {
+  clearGlobalError();
+  try {
+    const [metrics, summary, walletsResp, loansResp, offersResp] = await Promise.all([
+      apiClient.getOperationalMetrics(),
+      apiClient.getDashboardSummary(),
+      apiClient.listWallets(),
+      apiClient.listLoans(),
+      apiClient.listHitlApprovals(),
+    ]);
+    state.metrics = metrics;
+    state.summary = summary;
+    state.wallets = walletsResp.items;
+    state.loans = loansResp.items;
+    state.offers = offersResp.items;
+
+    renderHealthStrip();
+    renderSpotlight();
+    renderKpis();
+    renderOffers();
+    renderWallets();
+    renderLoans();
+    updateVisibleSections();
+  } catch (err) {
+    showGlobalError(err);
+  }
+}
+
+function setTheme(theme: "light" | "dark"): void {
+  document.documentElement.dataset.theme = theme;
+  const btn = document.getElementById("theme-toggle");
+  const icon = document.getElementById("theme-toggle-icon");
+  const label = document.getElementById("theme-toggle-label");
+  const isDark = theme === "dark";
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(isDark));
+    btn.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
+  }
+  if (icon) icon.textContent = isDark ? "☀" : "☾";
+  if (label) label.textContent = isDark ? "Light" : "Dark";
+}
+
+function bindEvents(): void {
+  document.getElementById("theme-toggle")?.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    setTheme(next);
+  });
+
+  document.getElementById("refresh-btn")?.addEventListener("click", () => {
+    void loadAllData();
+  });
+
+  document.getElementById("persona-select")?.addEventListener("change", (event) => {
+    const select = event.target as HTMLSelectElement;
+    state.persona = select.value === "customer" ? "customer" : "operator";
+    if (state.persona === "customer") {
+      state.activeNav = "overview";
+    }
+    updateVisibleSections();
+    announce(`Switched workspace to ${state.persona} perspective.`);
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.nav as NavSection | undefined;
+      if (!target) return;
+      state.activeNav = target;
+      updateVisibleSections();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-jump-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.jumpNav as NavSection | undefined;
+      if (!target) return;
+      state.activeNav = target;
+      updateVisibleSections();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-offer-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.offerFilter = (btn.dataset.offerFilter as DashboardState["offerFilter"]) ?? "ALL";
+      document.querySelectorAll("[data-offer-filter]").forEach((b) => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      renderOffers();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-wallet-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.walletFilter = (btn.dataset.walletFilter as DashboardState["walletFilter"]) ?? "ALL";
+      document.querySelectorAll("[data-wallet-filter]").forEach((b) => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      renderWallets();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-loan-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.loanFilter = (btn.dataset.loanFilter as DashboardState["loanFilter"]) ?? "ALL";
+      document.querySelectorAll("[data-loan-filter]").forEach((b) => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      renderLoans();
+    });
+  });
+
+  document.getElementById("drawer-close-btn")?.addEventListener("click", closeHitlDrawer);
+  document.getElementById("drawer-approve-btn")?.addEventListener("click", () => {
+    void submitHitlDecision("APPROVE");
+  });
+  document.getElementById("drawer-reject-btn")?.addEventListener("click", () => {
+    void submitHitlDecision("REJECT");
+  });
+
+  document.getElementById("hitl-drawer-backdrop")?.addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) {
+      closeHitlDrawer();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.activeOfferId) {
+      closeHitlDrawer();
+    }
+  });
+}
+
+function init(): void {
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  setTheme(prefersDark ? "dark" : "light");
+  bindEvents();
+  void loadAllData();
+}
+
+init();

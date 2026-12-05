@@ -1,0 +1,179 @@
+import type { components, paths } from "../generated/openapi.js";
+
+export type LendingMetricsView = components["schemas"]["LendingMetricsView"];
+export type LendingDashboardSummaryView = components["schemas"]["LendingDashboardSummaryView"];
+export type BusinessKpiCardView = components["schemas"]["BusinessKpiCardView"];
+export type WalletListResponse = components["schemas"]["WalletListResponse"];
+export type WalletSummaryView = components["schemas"]["WalletSummaryView"];
+export type LoanListResponse = components["schemas"]["LoanListResponse"];
+export type LoanSummaryView = components["schemas"]["LoanSummaryView"];
+export type HitlApprovalListResponse = components["schemas"]["HitlApprovalListResponse"];
+export type HitlOfferApprovalView = components["schemas"]["HitlOfferApprovalView"];
+export type HitlOfferDecisionRequest = components["schemas"]["HitlOfferDecisionRequest"];
+export type ProblemDetail = components["schemas"]["ProblemDetail"];
+
+export type OpenApiPathKey = keyof paths;
+
+export const OPENAPI_ENDPOINTS = {
+  metrics: "/api/v1/lend/metrics" satisfies OpenApiPathKey,
+  dashboardSummary: "/api/v1/lend/dashboard/summary" satisfies OpenApiPathKey,
+  wallets: "/api/v1/wallets" satisfies OpenApiPathKey,
+  loans: "/api/v1/loans" satisfies OpenApiPathKey,
+  hitlApprovals: "/api/v1/lend/mcp/hitl-approvals" satisfies OpenApiPathKey,
+  decideHitlApproval: "/api/v1/lend/mcp/hitl-approvals/{approvalId}/decide" satisfies OpenApiPathKey,
+} as const;
+
+export interface InMemorySessionCredentials {
+  accessToken: string;
+  createDpopProof: (method: "GET" | "POST", path: string) => string;
+}
+
+export class LendingApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly title: string;
+  readonly detail: string;
+  readonly traceparent: string;
+
+  constructor(problem: ProblemDetail, traceparent: string) {
+    super(problem.detail || problem.title || `HTTP ${problem.status}`);
+    this.name = "LendingApiError";
+    this.status = problem.status;
+    this.code = problem.code;
+    this.title = problem.title;
+    this.detail = problem.detail;
+    this.traceparent = traceparent;
+  }
+}
+
+export function generateInteractionId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "11111111-2222-4333-8444-555555555555";
+}
+
+export function generateTraceparent(): string {
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = (i * 17 + 41) & 0xff;
+    }
+  }
+  // Ensure non-zero trace-id and span-id per W3C Trace Context spec
+  bytes[0] = (bytes[0] ?? 1) | 0x01;
+  bytes[16] = (bytes[16] ?? 1) | 0x01;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `00-${hex.slice(0, 32)}-${hex.slice(32, 48)}-01`;
+}
+
+export function generateIdempotencyKey(prefix: string): string {
+  const cleanPrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 20) || "elms40";
+  const suffix = generateInteractionId().replace(/-/g, "").slice(0, 24);
+  return `${cleanPrefix}-${suffix}`;
+}
+
+export class LendingDashboardApiClient {
+  private readonly baseUrl: string;
+  private readonly credentials: InMemorySessionCredentials;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(
+    baseUrl: string,
+    credentials: InMemorySessionCredentials,
+    fetchFn: typeof fetch = globalThis.fetch.bind(globalThis),
+  ) {
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.credentials = credentials;
+    this.fetchFn = fetchFn;
+  }
+
+  async getOperationalMetrics(): Promise<LendingMetricsView> {
+    return this.request<LendingMetricsView>("GET", OPENAPI_ENDPOINTS.metrics);
+  }
+
+  async getDashboardSummary(): Promise<LendingDashboardSummaryView> {
+    return this.request<LendingDashboardSummaryView>("GET", OPENAPI_ENDPOINTS.dashboardSummary);
+  }
+
+  async listWallets(status?: "ACTIVE" | "SUSPENDED"): Promise<WalletListResponse> {
+    const query = status ? `?status=${encodeURIComponent(status)}` : "";
+    return this.request<WalletListResponse>("GET", `${OPENAPI_ENDPOINTS.wallets}${query}`);
+  }
+
+  async listLoans(status?: "ACTIVE" | "PENDING_HITL" | "DELINQUENT" | "CLOSED"): Promise<LoanListResponse> {
+    const query = status ? `?status=${encodeURIComponent(status)}` : "";
+    return this.request<LoanListResponse>("GET", `${OPENAPI_ENDPOINTS.loans}${query}`);
+  }
+
+  async listHitlApprovals(status?: "AWAIT_HUMAN" | "APPROVED" | "REJECTED"): Promise<HitlApprovalListResponse> {
+    const query = status ? `?status=${encodeURIComponent(status)}` : "";
+    return this.request<HitlApprovalListResponse>("GET", `${OPENAPI_ENDPOINTS.hitlApprovals}${query}`);
+  }
+
+  async decideHitlApproval(
+    approvalId: string,
+    payload: HitlOfferDecisionRequest,
+    idempotencyKey: string = generateIdempotencyKey("hitl"),
+  ): Promise<HitlOfferApprovalView> {
+    const path = OPENAPI_ENDPOINTS.decideHitlApproval.replace("{approvalId}", encodeURIComponent(approvalId));
+    return this.request<HitlOfferApprovalView>("POST", path, payload, idempotencyKey);
+  }
+
+  private async request<T>(
+    method: "GET" | "POST",
+    pathWithQuery: string,
+    body?: unknown,
+    idempotencyKey?: string,
+  ): Promise<T> {
+    const pathOnly = pathWithQuery.split("?")[0] ?? pathWithQuery;
+    const interactionId = generateInteractionId();
+    const traceparent = generateTraceparent();
+    const headers: Record<string, string> = {
+      Accept: "application/json, application/problem+json",
+      Authorization: `DPoP ${this.credentials.accessToken}`,
+      DPoP: this.credentials.createDpopProof(method, pathOnly),
+      "X-FAPI-Interaction-ID": interactionId,
+      traceparent,
+    };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+    if (idempotencyKey) {
+      headers["Idempotency-Key"] = idempotencyKey;
+    }
+
+    const response = await this.fetchFn(`${this.baseUrl}${pathWithQuery}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+
+    if (!response.ok) {
+      let problem: ProblemDetail = {
+        status: response.status,
+        title: response.statusText || "REQUEST_FAILED",
+        detail: `Request to ${pathOnly} failed with HTTP ${response.status}`,
+        code: `HTTP_${response.status}`,
+      };
+      try {
+        const parsed = (await response.json()) as Partial<ProblemDetail>;
+        if (parsed && typeof parsed === "object") {
+          problem = {
+            status: parsed.status ?? response.status,
+            title: parsed.title ?? problem.title,
+            detail: parsed.detail ?? problem.detail,
+            code: parsed.code ?? problem.code,
+          };
+        }
+      } catch {
+        // Fallback to default problem details
+      }
+      throw new LendingApiError(problem, traceparent);
+    }
+
+    return (await response.json()) as T;
+  }
+}
