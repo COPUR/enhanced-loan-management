@@ -3,7 +3,7 @@ version: '3.8'
 services:
   # PostgreSQL Database
   postgres:
-    image: postgres:15-alpine
+    image: postgres:16.16-alpine
     container_name: banking-postgres
     environment:
       POSTGRES_DB: banking_system
@@ -24,7 +24,7 @@ services:
 
   # Redis Cache
   redis:
-    image: redis:7-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis
     command: redis-server --requirepass banking_redis_pass
     ports:
@@ -77,7 +77,7 @@ services:
 
   # Monitoring - Prometheus
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.5.5
     container_name: banking-prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -98,7 +98,7 @@ services:
 
   # Monitoring - Grafana
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.2.7
     container_name: banking-grafana
     environment:
       GF_SECURITY_ADMIN_PASSWORD: banking_grafana_pass

@@ -17,12 +17,12 @@ volumes:
 services:
   # PostgreSQL Database
   postgres-minimal:
-    image: postgres:15-alpine
+    image: postgres:16.16-alpine
     container_name: banking-postgres-minimal
     environment:
       POSTGRES_DB: banking_enterprise
       POSTGRES_USER: banking_enterprise
-      POSTGRES_PASSWORD: enterprise_banking_pass_2024
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     ports:
       - "5435:5432"
     volumes:
@@ -40,7 +40,7 @@ services:
 
   # Keycloak Identity Provider (with H2 database for simplicity)
   keycloak-minimal:
-    image: quay.io/keycloak/keycloak:23.0
+    image: quay.io/keycloak/keycloak:26.8.2
     container_name: banking-keycloak-minimal
     environment:
       KEYCLOAK_ADMIN: admin
@@ -87,7 +87,7 @@ services:
       # Database
       DATABASE_URL: jdbc:postgresql://postgres-minimal:5432/banking_enterprise
       DATABASE_USERNAME: banking_enterprise
-      DATABASE_PASSWORD: enterprise_banking_pass_2024
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD}
       
       # OAuth2 Configuration
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak-minimal:8080/realms/banking-enterprise

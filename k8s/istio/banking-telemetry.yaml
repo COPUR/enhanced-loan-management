@@ -429,7 +429,7 @@ spec:
     spec:
       containers:
       - name: compliance-monitor
-        image: banking/compliance-monitor:latest
+        image: banking/compliance-monitor:1.0.0
         env:
         - name: COMPLIANCE_FRAMEWORKS
           value: "PCI_DSS,SOX,GDPR,FAPI,BIAN"

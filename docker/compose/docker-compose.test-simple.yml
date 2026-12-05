@@ -5,7 +5,7 @@ version: '3.8'
 services:
   # === DATABASE TIER ===
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: banking-postgres-simple
     environment:
       POSTGRES_DB: banking_system
@@ -23,7 +23,7 @@ services:
 
   # === CACHE TIER ===
   redis:
-    image: redis:7-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis-simple
     command: redis-server --requirepass redis123
     ports:
@@ -69,7 +69,7 @@ services:
       AUDIT_ENABLED: "true"
       
       # Security Configuration
-      JWT_SECRET: enhanced_banking_jwt_secret_key_for_testing
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       
       # Skip validation script
       SKIP_PRESTART_VALIDATION: "true"
@@ -88,7 +88,7 @@ services:
 
   # === SERVICE MESH SIMULATION (Envoy) ===
   envoy-proxy:
-    image: envoyproxy/envoy:v1.29-latest
+    image: envoyproxy/envoy:v1.37.11
     container_name: banking-envoy-simple
     ports:
       - "9901:9901"  # Admin interface
@@ -103,7 +103,7 @@ services:
 
   # === MONITORING ===
   prometheus:
-    image: prom/prometheus:v2.48.0
+    image: prom/prometheus:v3.5.5
     container_name: banking-prometheus-simple
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'

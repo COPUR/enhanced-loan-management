@@ -78,7 +78,7 @@ services:
   
   # HashiCorp Vault - Secrets Management
   vault:
-    image: vault:1.15.2
+    image: hashicorp/vault:1.21.4
     container_name: banking-vault
     hostname: vault
     restart: unless-stopped
@@ -115,7 +115,7 @@ services:
 
   # PostgreSQL Database with encryption
   postgres:
-    image: postgres:15.4-alpine
+    image: postgres:16.16-alpine
     container_name: banking-postgres
     hostname: postgres
     restart: unless-stopped
@@ -131,11 +131,11 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-banking_db}
       POSTGRES_USER: ${POSTGRES_USER:-banking_user}
-      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_credential
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
       PGDATA: /var/lib/postgresql/data/pgdata
     secrets:
-      - postgres_password
+      - postgres_credential
     command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
     security_opt:
       - no-new-privileges:true
@@ -149,7 +149,7 @@ services:
 
   # Redis with encryption and authentication
   redis:
-    image: redis:7.2-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis
     hostname: redis
     restart: unless-stopped
@@ -248,7 +248,7 @@ services:
 
   # Elasticsearch with security
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.10.2
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
     container_name: banking-elasticsearch
     hostname: elasticsearch
     restart: unless-stopped
@@ -272,9 +272,9 @@ services:
       - xpack.security.transport.ssl.enabled=true
       - xpack.security.transport.ssl.keystore.path=/usr/share/elasticsearch/config/certs/elasticsearch.p12
       - xpack.security.transport.ssl.truststore.path=/usr/share/elasticsearch/config/certs/elasticsearch.p12
-      - ELASTIC_PASSWORD_FILE=/run/secrets/elasticsearch_password
+      - ELASTIC_PASSWORD_FILE=/run/secrets/elasticsearch_credential
     secrets:
-      - elasticsearch_password
+      - elasticsearch_credential
     ulimits:
       memlock:
         soft: -1
@@ -283,7 +283,7 @@ services:
       - no-new-privileges:true
     user: "1000:1000"
     healthcheck:
-      test: ["CMD-SHELL", "curl -s -u elastic:$(cat /run/secrets/elasticsearch_password) -k https://localhost:9200/_cluster/health || exit 1"]
+      test: ["CMD-SHELL", "curl -s -u elastic:$(cat /run/secrets/elasticsearch_credential) -k https://localhost:9200/_cluster/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -561,7 +561,7 @@ services:
 
   # Prometheus with high availability
   prometheus:
-    image: prom/prometheus:v2.47.0
+    image: prom/prometheus:v3.5.5
     container_name: banking-prometheus
     hostname: prometheus
     restart: unless-stopped
@@ -596,7 +596,7 @@ services:
 
   # Grafana with security hardening
   grafana:
-    image: grafana/grafana:10.1.0
+    image: grafana/grafana:13.2.7
     container_name: banking-grafana
     hostname: grafana
     restart: unless-stopped
@@ -610,13 +610,13 @@ services:
       - ./production/grafana/grafana.ini:/etc/grafana/grafana.ini:ro
       - ./production/grafana/provisioning:/etc/grafana/provisioning:ro
     environment:
-      GF_SECURITY_ADMIN_PASSWORD_FILE: /run/secrets/grafana_admin_password
-      GF_SECURITY_SECRET_KEY_FILE: /run/secrets/grafana_secret_key
+      GF_SECURITY_ADMIN_PASSWORD_FILE: /run/secrets/grafana_admin_credential
+      GF_SECURITY_SECRET_KEY_FILE: /run/secrets/grafana_signing_credential
       GF_DATABASE_TYPE: postgres
       GF_DATABASE_HOST: postgres:5432
       GF_DATABASE_NAME: grafana
       GF_DATABASE_USER: grafana
-      GF_DATABASE_PASSWORD_FILE: /run/secrets/grafana_db_password
+      GF_DATABASE_PASSWORD_FILE: /run/secrets/grafana_db_credential
       GF_INSTALL_PLUGINS: "grafana-piechart-panel,grafana-clock-panel"
       GF_SECURITY_DISABLE_GRAVATAR: "true"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
@@ -628,9 +628,9 @@ services:
       GF_SECURITY_X_CONTENT_TYPE_OPTIONS: "true"
       GF_SECURITY_X_XSS_PROTECTION: "true"
     secrets:
-      - grafana_admin_password
-      - grafana_secret_key
-      - grafana_db_password
+      - grafana_admin_credential
+      - grafana_signing_credential
+      - grafana_db_credential
     depends_on:
       - postgres
       - prometheus
@@ -646,7 +646,7 @@ services:
 
   # Nginx Load Balancer with security
   nginx:
-    image: nginx:1.25-alpine
+    image: nginx:1.27.5-alpine
     container_name: banking-nginx
     hostname: nginx
     restart: unless-stopped
@@ -707,16 +707,16 @@ services:
 # ================================
 
 secrets:
-  postgres_password:
-    file: ./production/secrets/postgres_password.txt
-  elasticsearch_password:
-    file: ./production/secrets/elasticsearch_password.txt
-  grafana_admin_password:
-    file: ./production/secrets/grafana_admin_password.txt
-  grafana_secret_key:
-    file: ./production/secrets/grafana_secret_key.txt
-  grafana_db_password:
-    file: ./production/secrets/grafana_db_password.txt
+  postgres_credential:
+    file: ./production/secrets/postgres_credential.txt
+  elasticsearch_credential:
+    file: ./production/secrets/elasticsearch_credential.txt
+  grafana_admin_credential:
+    file: ./production/secrets/grafana_admin_credential.txt
+  grafana_signing_credential:
+    file: ./production/secrets/grafana_signing_credential.txt
+  grafana_db_credential:
+    file: ./production/secrets/grafana_db_credential.txt
   api_gateway_vault_token:
     file: ./production/secrets/api_gateway_vault_token.txt
   customer_service_vault_token:

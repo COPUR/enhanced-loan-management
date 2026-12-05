@@ -57,7 +57,7 @@ services:
   # ==============================================
   
   postgres:
-    image: postgres:15-alpine
+    image: postgres:16.16-alpine
     container_name: banking-postgres
     environment:
       POSTGRES_DB: banking
@@ -85,7 +85,7 @@ services:
       start_period: 60s
 
   redis:
-    image: redis:7-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis
     command: >
       redis-server 
@@ -426,7 +426,7 @@ services:
   # ==============================================
 
   prometheus:
-    image: prom/prometheus:v2.45.0
+    image: prom/prometheus:v3.5.5
     container_name: banking-prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -447,7 +447,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:10.0.0
+    image: grafana/grafana:13.2.7
     container_name: banking-grafana
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}

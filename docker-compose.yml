@@ -5,7 +5,7 @@ services:
   # === DATABASE TIER (12-Factor: Backing Services) ===
   
   postgres:
-    image: postgres:15-alpine
+    image: postgres:16.16-alpine
     container_name: banking-postgres
     environment:
       POSTGRES_DB: ${DATABASE_NAME:-banking_db}
@@ -35,7 +35,7 @@ services:
   # === CACHE TIER (12-Factor: Backing Services) ===
   
   redis:
-    image: redis:7-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis
     command: redis-server --requirepass ${REDIS_PASSWORD:-banking_password} --maxmemory 512mb --maxmemory-policy allkeys-lru
     ports:
@@ -138,7 +138,7 @@ services:
   # === IDENTITY & ACCESS MANAGEMENT (OAuth2.1) ===
   
   keycloak:
-    image: quay.io/keycloak/keycloak:26.3.0
+    image: quay.io/keycloak/keycloak:26.8.2
     container_name: banking-keycloak
     command: start-dev --import-realm
     environment:
@@ -632,7 +632,7 @@ services:
   
   # Prometheus
   prometheus:
-    image: prom/prometheus:v2.45.0
+    image: prom/prometheus:v3.5.5
     container_name: banking-prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -663,7 +663,7 @@ services:
 
   # Grafana
   grafana:
-    image: grafana/grafana:10.2.2
+    image: grafana/grafana:13.2.7
     container_name: banking-grafana
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
@@ -694,7 +694,7 @@ services:
 
   # Elasticsearch
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
     container_name: banking-elasticsearch
     environment:
       discovery.type: single-node
@@ -720,7 +720,7 @@ services:
 
   # Kibana
   kibana:
-    image: docker.elastic.co/kibana/kibana:8.11.0
+    image: docker.elastic.co/kibana/kibana:8.19.26
     container_name: banking-kibana
     depends_on:
       - elasticsearch
@@ -746,7 +746,7 @@ services:
 
   # Jaeger
   jaeger:
-    image: jaegertracing/all-in-one:1.52
+    image: jaegertracing/all-in-one:1.76.0
     container_name: banking-jaeger
     depends_on:
       - elasticsearch
@@ -777,7 +777,7 @@ services:
   # === REVERSE PROXY / API GATEWAY ===
   
   nginx:
-    image: nginx:1.25-alpine
+    image: nginx:1.27.5-alpine
     container_name: banking-nginx
     ports:
       - "80:80"

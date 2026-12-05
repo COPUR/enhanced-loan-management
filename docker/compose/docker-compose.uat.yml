@@ -42,7 +42,7 @@ services:
   # Database Service - PostgreSQL with Security Hardening
   # =============================================================================
   uat-database:
-    image: postgres:16.1-alpine
+    image: postgres:16.16-alpine
     container_name: uat-banking-db
     restart: unless-stopped
     
@@ -58,13 +58,13 @@ services:
     environment:
       POSTGRES_DB: banking_uat
       POSTGRES_USER: banking_user
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_credential
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
       PGDATA: /var/lib/postgresql/data/pgdata
     
     # Security: Secrets management
     secrets:
-      - db_password
+      - db_credential
     
     volumes:
       - uat-postgres-data:/var/lib/postgresql/data
@@ -133,7 +133,7 @@ services:
   # Cache Service - Redis with Security Configuration
   # =============================================================================
   uat-redis:
-    image: redis:7.2-alpine
+    image: redis:8.6.9-alpine
     container_name: uat-banking-cache
     restart: unless-stopped
     
@@ -147,11 +147,11 @@ services:
       - /var/run/redis
     
     environment:
-      REDIS_PASSWORD_FILE: /run/secrets/redis_password
+      REDIS_PASSWORD_FILE: /run/secrets/redis_credential
     
     # Security: Secrets management
     secrets:
-      - redis_password
+      - redis_credential
     
     volumes:
       - uat-redis-data:/data
@@ -166,7 +166,7 @@ services:
     
     # Health check for Redis
     healthcheck:
-      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "$$(cat /run/secrets/redis_password)", "ping"]
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "$$(cat /run/secrets/redis_credential)", "ping"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -193,7 +193,7 @@ services:
     
     command: >
       redis-server /usr/local/etc/redis/redis.conf
-      --requirepass $$(cat /run/secrets/redis_password)
+      --requirepass $$(cat /run/secrets/redis_credential)
       --maxmemory 256mb
       --maxmemory-policy allkeys-lru
       --save 900 1
@@ -234,12 +234,12 @@ services:
       # Database Configuration
       DATABASE_URL: jdbc:postgresql://uat-database:5432/banking_uat?sslmode=require
       DATABASE_USERNAME: banking_user
-      DATABASE_PASSWORD_FILE: /run/secrets/db_password
+      DATABASE_PASSWORD_FILE: /run/secrets/db_credential
       
       # Redis Configuration
       REDIS_HOST: uat-redis
       REDIS_PORT: 6379
-      REDIS_PASSWORD_FILE: /run/secrets/redis_password
+      REDIS_PASSWORD_FILE: /run/secrets/redis_credential
       REDIS_DATABASE: 0
       
       # Security Configuration
@@ -284,8 +284,8 @@ services:
     
     # Security: Secrets management
     secrets:
-      - db_password
-      - redis_password
+      - db_credential
+      - redis_credential
       - jwt_secret
     
     volumes:
@@ -332,7 +332,7 @@ services:
   # Monitoring Service - Prometheus for UAT Metrics
   # =============================================================================
   uat-prometheus:
-    image: prom/prometheus:v2.47.0
+    image: prom/prometheus:v3.5.5
     container_name: uat-prometheus
     restart: unless-stopped
     
@@ -373,10 +373,10 @@ services:
 # Secrets Configuration for UAT Environment
 # =============================================================================
 secrets:
-  db_password:
-    file: ./secrets/uat/db_password.txt
-  redis_password:
-    file: ./secrets/uat/redis_password.txt
+  db_credential:
+    file: ./secrets/uat/db_credential.txt
+  redis_credential:
+    file: ./secrets/uat/redis_credential.txt
   jwt_secret:
     file: ./secrets/uat/jwt_secret.txt
 

@@ -30,7 +30,7 @@ spec:
     spec:
       containers:
       - name: redis
-        image: redis:7.2-alpine
+        image: redis:8.6.9-alpine
         ports:
         - containerPort: 6379
           name: client
@@ -183,7 +183,7 @@ spec:
       restartPolicy: OnFailure
       containers:
       - name: redis-cluster-init
-        image: redis:7.2-alpine
+        image: redis:8.6.9-alpine
         command:
         - /bin/sh
         - -c
