@@ -9,9 +9,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   local-path-leak-check:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, copur-free]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -67,7 +71,7 @@ jobs:
           PY
 
   secret-pattern-scan:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, copur-free]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -125,7 +129,7 @@ jobs:
           PY
 
   readme-doc-link-check:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, copur-free]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
