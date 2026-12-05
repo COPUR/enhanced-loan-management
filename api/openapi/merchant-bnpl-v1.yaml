@@ -183,6 +183,8 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
         '409':
           $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
 
 components:
   securitySchemes:
@@ -224,7 +226,7 @@ components:
       required: true
       schema:
         type: string
-        pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+        pattern: '^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$'
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -278,6 +280,7 @@ components:
         asOfDate: { type: string, format: date }
     BnplLimitView:
       type: object
+      additionalProperties: false
       required: [limitId, customerRef, merchantId, approvedLimitMinorUnits, utilizedMinorUnits, availableMinorUnits, currency, maxInstalments, status, assignedAtUtc]
       properties:
         limitId: { type: string }
@@ -292,6 +295,7 @@ components:
         assignedAtUtc: { type: string, format: date-time }
     BnplInstalmentView:
       type: object
+      additionalProperties: false
       required: [instalmentNumber, dueDate, amountMinorUnits, status, retryAttempt]
       properties:
         instalmentNumber: { type: integer }
@@ -301,6 +305,7 @@ components:
         retryAttempt: { type: integer }
     BnplPurchaseView:
       type: object
+      additionalProperties: false
       required: [purchaseId, limitId, merchantId, orderId, principalMinorUnits, currency, instalmentsCount, fundingRail, schedule, createdAtUtc]
       properties:
         purchaseId: { type: string }
@@ -318,6 +323,7 @@ components:
         createdAtUtc: { type: string, format: date-time }
     CollectionSweepView:
       type: object
+      additionalProperties: false
       required: [asOfDate, dueEvaluatedCount, collectedCount, failedCount, collectedMinorUnits]
       properties:
         asOfDate: { type: string, format: date }
@@ -327,10 +333,12 @@ components:
         collectedMinorUnits: { type: integer, format: int64 }
     ProblemDetail:
       type: object
+      additionalProperties: false
       required: [status, title, detail, code]
       properties:
         type: { type: string }
         title: { type: string }
         status: { type: integer }
         detail: { type: string }
+        instance: { type: string }
         code: { type: string }

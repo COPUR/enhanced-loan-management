@@ -50,7 +50,7 @@ flowchart LR
 
 - **Current state:** Owns `MerchantBnplLimit`, `BnplPurchase`, and `BnplInstalment` schedules using integer minor-unit `long` amounts and ISO 4217 currency (zero floating-point arithmetic). Publishes schema-validated AsyncAPI 3.0 CloudEvents (`evt.bnpl.limit.assigned.v1`, `evt.bnpl.purchase.created.v1`, `evt.bnpl.instalment.collected.v1`, `evt.bnpl.instalment.failed.v1`) with pseudonymous identifiers (`KVKK`/`GDPR` minimization).
 - **Target vision:** PostgreSQL relational ledger + outbox table with schema-registry-governed CloudEvents evolution and automated data retention.
-- **Gaps:** Flyway DDL migrations and persistent JPA adapters for `merchant-bnpl` (legacy root `src/` still contains older uncompiled drafts).
+- **Gaps:** Flyway DDL migrations, persistent JPA adapters (`bnpl_idempotency_keys` 24h TTL store and post-commit `bnpl_outbox_messages` relay) for `merchant-bnpl` remain open for the production-adapter follow-up wave (legacy root `src/` still contains older uncompiled drafts).
 
 ### 4.3 Application (owner: application-architect)
 
@@ -60,7 +60,7 @@ flowchart LR
 
 ### 4.4 Technology (owner: technology-architect; cicd-devsecops for the pipeline)
 
-- **Current state:** Java 21 toolchain, Gradle `8.14.2`, Spring Boot `3.4.3`, Spring Security `6`, ArchUnit `1.4.1`, JaCoCo `0.8.12` enforcing `>= 85%` line coverage on `merchant-bnpl`, compiler flags `-parameters -Werror`. Secrets are strictly environment/vault-driven (never hardcoded in `merchant-bnpl`).
+- **Current state:** Java 21 toolchain, Gradle `8.14.2`, Spring Boot `3.4.3`, Spring Security `6`, ArchUnit `1.4.1`, JaCoCo `0.8.12` enforcing `>= 85%` line coverage on `merchant-bnpl`, compiler flags `-parameters -Xlint:unchecked -Xlint:deprecation` globally (`-Werror` enforced on `merchant-bnpl`). Secrets are strictly environment/vault-driven (never hardcoded in `merchant-bnpl`).
 - **Target vision:** Clean root multi-module build, patched pinned container images, and automated GitHub Actions Required Gates across all modules.
 - **Gaps:** Pre-existing root `Dockerfile*` / `docker-compose*.yml` CVE findings and legacy root `src/` compilation errors remain separate remediation work outside `ELMS-32`.
 

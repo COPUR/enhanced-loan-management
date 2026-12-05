@@ -90,12 +90,22 @@ class MerchantBnplDomainTest {
         BnplPurchase purchase = limit.authorizePurchase(
                 BnplPurchaseId.of("P3"), "ORD-3", 4_000L, "TRY", 2, BnplFundingRail.FAMILY_WALLET, "WAL-1", TODAY, NOW);
         BnplInstalment due = purchase.getSchedule().getFirst();
-        due.markCollectionFailed("INSUFFICIENT_FUNDS", 2, NOW.plusSeconds(86400), NOW);
+        LocalDate dueDate = due.getDueDate();
+        Instant retryAt = NOW.plusSeconds(86_400);
+
+        assertThat(due.isDueOnOrBefore(dueDate.minusDays(1), NOW)).isFalse();
+        assertThat(due.isDueOnOrBefore(dueDate, NOW)).isTrue();
+
+        due.markCollectionFailed("INSUFFICIENT_FUNDS", 2, retryAt, NOW);
         assertThat(due.getStatus()).isEqualTo(BnplInstalmentStatus.RETRY_PENDING);
         assertThat(due.getRetryAttempt()).isEqualTo(1);
+        assertThat(due.isDueOnOrBefore(dueDate, NOW)).isFalse();
+        assertThat(due.isDueOnOrBefore(dueDate, retryAt.minusSeconds(1))).isFalse();
+        assertThat(due.isDueOnOrBefore(dueDate, retryAt)).isTrue();
 
-        due.markCollectionFailed("INSUFFICIENT_FUNDS", 2, NOW.plusSeconds(172800), NOW.plusSeconds(86400));
+        due.markCollectionFailed("INSUFFICIENT_FUNDS", 2, NOW.plusSeconds(172_800), retryAt);
         assertThat(due.getStatus()).isEqualTo(BnplInstalmentStatus.FAILED);
         assertThat(due.getRetryAttempt()).isEqualTo(2);
+        assertThat(due.isDueOnOrBefore(dueDate, NOW.plusSeconds(200_000))).isFalse();
     }
 }

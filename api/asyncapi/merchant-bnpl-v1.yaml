@@ -82,6 +82,7 @@ components:
   schemas:
     CloudEventsHeaders:
       type: object
+      additionalProperties: false
       required: [ce_id, ce_type, ce_specversion, ce_source, ce_time, traceparent]
       properties:
         ce_id: { type: string, minLength: 1 }
@@ -89,7 +90,7 @@ components:
         ce_specversion: { type: string, const: '1.0' }
         ce_source: { type: string, minLength: 1 }
         ce_time: { type: string, format: date-time }
-        traceparent: { type: string, pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$' }
+        traceparent: { type: string, pattern: '^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$' }
         mandateid: { type: string }
     BnplLimitAssignedPayload:
       type: object

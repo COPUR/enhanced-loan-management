@@ -1,9 +1,12 @@
 package com.loanmanagement.bnpl.application;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.loanmanagement.bnpl.application.command.AssignBnplLimitCommand;
 import com.loanmanagement.bnpl.application.command.CreateBnplPurchaseCommand;
 import com.loanmanagement.bnpl.application.command.RunDueCollectionsCommand;
 import com.loanmanagement.bnpl.application.exception.BnplLimitNotFoundException;
+import com.loanmanagement.bnpl.application.exception.ConcurrentCollectionException;
 import com.loanmanagement.bnpl.application.exception.ConsentRequiredException;
 import com.loanmanagement.bnpl.application.exception.IdempotencyConflictException;
 import com.loanmanagement.bnpl.application.exception.InsufficientBnplLimitException;
@@ -13,39 +16,55 @@ import com.loanmanagement.bnpl.application.port.BnplMandatePort;
 import com.loanmanagement.bnpl.application.port.BnplOutboxMessage;
 import com.loanmanagement.bnpl.application.port.BnplOutboxPort;
 import com.loanmanagement.bnpl.application.service.MerchantBnplService;
+import com.loanmanagement.bnpl.application.view.BnplInstalmentView;
 import com.loanmanagement.bnpl.application.view.BnplLimitView;
 import com.loanmanagement.bnpl.application.view.BnplPurchaseView;
 import com.loanmanagement.bnpl.application.view.CollectionSweepView;
 import com.loanmanagement.bnpl.domain.model.BnplFundingRail;
+import com.loanmanagement.bnpl.domain.model.BnplInstalmentStatus;
 import com.loanmanagement.bnpl.domain.model.BnplLimitId;
 import com.loanmanagement.bnpl.domain.model.BnplPurchase;
 import com.loanmanagement.bnpl.domain.model.MerchantBnplLimit;
 import com.loanmanagement.bnpl.domain.port.BnplFundingCollectionPort;
 import com.loanmanagement.bnpl.domain.port.BnplLimitRepository;
 import com.loanmanagement.bnpl.domain.port.BnplPurchaseRepository;
+import com.loanmanagement.bnpl.infrastructure.adapter.outbox.KafkaBnplOutboxAdapter;
+import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplIdempotencyStore;
+import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplMandatePolicy;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.kafka.core.KafkaTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 class MerchantBnplServiceTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-05T09:00:00Z");
     private static final String TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private InMemLimitRepo limitRepo;
     private InMemPurchaseRepo purchaseRepo;
@@ -53,6 +72,7 @@ class MerchantBnplServiceTest {
     private InMemIdempotency idempotency;
     private StubMandatePort mandatePort;
     private StubFundingPort fundingPort;
+    private MutableClock clock;
     private MerchantBnplService service;
 
     @BeforeEach
@@ -60,6 +80,7 @@ class MerchantBnplServiceTest {
         limitRepo = new InMemLimitRepo();
         purchaseRepo = new InMemPurchaseRepo();
         outbox = new InMemOutbox();
+        clock = new MutableClock(FIXED_NOW);
         idempotency = new InMemIdempotency();
         mandatePort = new StubMandatePort();
         fundingPort = new StubFundingPort();
@@ -70,7 +91,7 @@ class MerchantBnplServiceTest {
                 outbox,
                 idempotency,
                 mandatePort,
-                Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                clock,
                 12,
                 3);
     }
@@ -161,6 +182,252 @@ class MerchantBnplServiceTest {
                 .isInstanceOf(BnplLimitNotFoundException.class);
     }
 
+    @Test
+    void enforcesRetryBackoffSameDaySkipBeforeNextRetryAtUtcAndCollectsAfterBackoffWindow() {
+        BnplLimitView limit = service.assignLimit(
+                new AssignBnplLimitCommand("CUST-RETRY", "MERCH-R1", 100_000L, "TRY", 4, true),
+                "idem-retry-lim-01", TRACEPARENT, "MND-RETRY-1");
+        service.createPurchase(
+                new CreateBnplPurchaseCommand(
+                        limit.limitId(), "ORD-RETRY-1", 40_000L, "TRY", 2,
+                        BnplFundingRail.SAVED_CARD, "card-retry-1", LocalDate.of(2026, 12, 5)),
+                "idem-retry-pur-01", TRACEPARENT, "MND-RETRY-1");
+
+        // Advance to due date 2027-01-05 09:00Z -> fail once -> RETRY_PENDING with nextRetryAtUtc = 2027-01-06 09:00Z
+        clock.set(Instant.parse("2027-01-05T09:00:00Z"));
+        fundingPort.failRef = "card-retry-1";
+        CollectionSweepView firstSweep = service.collectDueInstalments(
+                new RunDueCollectionsCommand(LocalDate.of(2027, 1, 5)),
+                "idem-retry-col-01", TRACEPARENT, "MND-RETRY-1");
+        assertThat(firstSweep.dueEvaluatedCount()).isEqualTo(1);
+        assertThat(firstSweep.failedCount()).isEqualTo(1);
+        assertThat(purchaseRepo.findAll().getFirst().getSchedule().getFirst().getStatus())
+                .isEqualTo(BnplInstalmentStatus.RETRY_PENDING);
+        assertThat(purchaseRepo.findAll().getFirst().getSchedule().getFirst().getRetryAttempt()).isEqualTo(1);
+
+        // Same-day rerun with a DIFFERENT idempotency key must skip RETRY_PENDING before nextRetryAtUtc
+        clock.set(Instant.parse("2027-01-05T15:00:00Z"));
+        CollectionSweepView sameDayRerun = service.collectDueInstalments(
+                new RunDueCollectionsCommand(LocalDate.of(2027, 1, 5)),
+                "idem-retry-col-02", TRACEPARENT, "MND-RETRY-1");
+        assertThat(sameDayRerun.dueEvaluatedCount()).isZero();
+        assertThat(sameDayRerun.failedCount()).isZero();
+        assertThat(purchaseRepo.findAll().getFirst().getSchedule().getFirst().getRetryAttempt()).isEqualTo(1);
+        assertThat(purchaseRepo.findAll().getFirst().getSchedule().getFirst().getStatus())
+                .isEqualTo(BnplInstalmentStatus.RETRY_PENDING);
+
+        // Advance to 2027-01-06 09:00Z (>= nextRetryAtUtc) and allow recovery -> collected
+        clock.set(Instant.parse("2027-01-06T09:00:00Z"));
+        fundingPort.failRef = null;
+        CollectionSweepView recoveredSweep = service.collectDueInstalments(
+                new RunDueCollectionsCommand(LocalDate.of(2027, 1, 5)),
+                "idem-retry-col-03", TRACEPARENT, "MND-RETRY-1");
+        assertThat(recoveredSweep.dueEvaluatedCount()).isEqualTo(1);
+        assertThat(recoveredSweep.collectedCount()).isEqualTo(1);
+        assertThat(purchaseRepo.findAll().getFirst().getSchedule().getFirst().getStatus())
+                .isEqualTo(BnplInstalmentStatus.COLLECTED);
+    }
+
+    @Test
+    void enforces24HourIdempotencyTtlMandateIdAndCanonicalJsonInFingerprint() {
+        InMemoryBnplIdempotencyStore realIdempotency = new InMemoryBnplIdempotencyStore(clock);
+        MerchantBnplService realIdemService = new MerchantBnplService(
+                limitRepo, purchaseRepo, fundingPort, outbox, realIdempotency, mandatePort, clock, 12, 3);
+
+        BnplLimitView first = realIdemService.assignLimit(
+                new AssignBnplLimitCommand("CUST-TTL", "M-TTL", 50_000L, "TRY", 6, true),
+                "idem-ttl-key-0001", TRACEPARENT, "MND-TTL-1");
+
+        // Same key with different mandateId must raise IdempotencyConflictException
+        assertThatThrownBy(() -> realIdemService.assignLimit(
+                new AssignBnplLimitCommand("CUST-TTL", "M-TTL", 50_000L, "TRY", 6, true),
+                "idem-ttl-key-0001", TRACEPARENT, "MND-TTL-2"))
+                .isInstanceOf(IdempotencyConflictException.class);
+
+        // Canonical JSON avoids "|" boundary collision ("a|b"+"c" != "a"+"b|c")
+        realIdemService.assignLimit(
+                new AssignBnplLimitCommand("CUST|A", "MERCH-B", 50_000L, "TRY", 6, true),
+                "idem-delim-key-001", TRACEPARENT, "MND-DELIM");
+        assertThatThrownBy(() -> realIdemService.assignLimit(
+                new AssignBnplLimitCommand("CUST", "A|MERCH-B", 50_000L, "TRY", 6, true),
+                "idem-delim-key-001", TRACEPARENT, "MND-DELIM"))
+                .isInstanceOf(IdempotencyConflictException.class);
+
+        // Replay just before 24h still hits cached response
+        clock.advance(Duration.ofHours(24).minusSeconds(1));
+        BnplLimitView beforeExpiry = realIdemService.assignLimit(
+                new AssignBnplLimitCommand("CUST-TTL", "M-TTL", 50_000L, "TRY", 6, true),
+                "idem-ttl-key-0001", TRACEPARENT, "MND-TTL-1");
+        assertThat(beforeExpiry.limitId()).isEqualTo(first.limitId());
+
+        // At 24h TTL boundary, old entry expires and key can be reused safely
+        clock.advance(Duration.ofSeconds(1));
+        BnplLimitView afterExpiry = realIdemService.assignLimit(
+                new AssignBnplLimitCommand("CUST-TTL-2", "M-TTL", 80_000L, "TRY", 6, true),
+                "idem-ttl-key-0001", TRACEPARENT, "MND-TTL-1");
+        assertThat(afterExpiry.limitId()).isNotEqualTo(first.limitId());
+        assertThat(afterExpiry.approvedLimitMinorUnits()).isEqualTo(80_000L);
+    }
+
+    @Test
+    void failingPurchaseNeverMutatesMandateDailySpendBeforeDomainChecks() {
+        InMemoryBnplMandatePolicy realPolicy = new InMemoryBnplMandatePolicy(10_000_000L, 150_000L);
+        MerchantBnplService policyService = new MerchantBnplService(
+                limitRepo, purchaseRepo, fundingPort, outbox, idempotency, realPolicy, clock, 12, 3);
+
+        BnplLimitView smallLimit = policyService.assignLimit(
+                new AssignBnplLimitCommand("CUST-SPEND", "M-SPEND", 50_000L, "TRY", 6, true),
+                "idem-spend-lim-01", TRACEPARENT, "MND-SPEND");
+
+        // 404 limit not found
+        assertThatThrownBy(() -> policyService.createPurchase(
+                new CreateBnplPurchaseCommand("BNPL-NOPE", "ORD-404", 120_000L, "TRY", 2,
+                        BnplFundingRail.FAMILY_WALLET, "WAL-1", LocalDate.of(2026, 12, 5)),
+                "idem-spend-404-01", TRACEPARENT, "MND-SPEND"))
+                .isInstanceOf(BnplLimitNotFoundException.class);
+
+        // 422 insufficient limit for 120_000 > 50_000
+        assertThatThrownBy(() -> policyService.createPurchase(
+                new CreateBnplPurchaseCommand(smallLimit.limitId(), "ORD-422", 120_000L, "TRY", 2,
+                        BnplFundingRail.FAMILY_WALLET, "WAL-1", LocalDate.of(2026, 12, 5)),
+                "idem-spend-422-01", TRACEPARENT, "MND-SPEND"))
+                .isInstanceOf(InsufficientBnplLimitException.class);
+
+        // 400 currency mismatch
+        assertThatThrownBy(() -> policyService.createPurchase(
+                new CreateBnplPurchaseCommand(smallLimit.limitId(), "ORD-400", 20_000L, "USD", 2,
+                        BnplFundingRail.FAMILY_WALLET, "WAL-1", LocalDate.of(2026, 12, 5)),
+                "idem-spend-400-01", TRACEPARENT, "MND-SPEND"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Subsequent valid purchase of 140_000 against 150_000 daily cap MUST succeed
+        BnplLimitView largeLimit = policyService.assignLimit(
+                new AssignBnplLimitCommand("CUST-SPEND", "M-SPEND", 200_000L, "TRY", 6, true),
+                "idem-spend-lim-02", TRACEPARENT, "MND-SPEND");
+        BnplPurchaseView ok = policyService.createPurchase(
+                new CreateBnplPurchaseCommand(largeLimit.limitId(), "ORD-OK", 140_000L, "TRY", 2,
+                        BnplFundingRail.FAMILY_WALLET, "WAL-1", LocalDate.of(2026, 12, 5)),
+                "idem-spend-ok-001", TRACEPARENT, "MND-SPEND");
+        assertThat(ok.principalMinorUnits()).isEqualTo(140_000L);
+
+        // Only 10_000 remains in daily cap -> 20_000 violates daily cap
+        assertThatThrownBy(() -> policyService.createPurchase(
+                new CreateBnplPurchaseCommand(largeLimit.limitId(), "ORD-CAP", 20_000L, "TRY", 2,
+                        BnplFundingRail.FAMILY_WALLET, "WAL-1", LocalDate.of(2026, 12, 5)),
+                "idem-spend-cap-01", TRACEPARENT, "MND-SPEND"))
+                .isInstanceOf(MandateViolationException.class);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void isolatesPerInstalmentErrorsGuardsConcurrentSweepsSavesBeforeOutboxAndGeneratesNonZeroTraceparent() throws Exception {
+        // 1. Concurrent sweep rejection & per-instalment runtime failure isolation
+        AtomicReference<MerchantBnplService> serviceRef = new AtomicReference<>();
+        AtomicInteger callCount = new AtomicInteger();
+        BnplFundingCollectionPort trickyFunding = (rail, fundingRef, purchaseId, num, amt, ccy) -> {
+            if (callCount.incrementAndGet() == 1) {
+                // Simulate concurrent sweep re-entry while first sweep is active
+                assertThatThrownBy(() -> serviceRef.get().collectDueInstalments(
+                        new RunDueCollectionsCommand(LocalDate.of(2027, 1, 5)),
+                        "idem-conc-sweep-2", TRACEPARENT, null))
+                        .isInstanceOf(ConcurrentCollectionException.class);
+                throw new IllegalStateException("Transient rail transport failure");
+            }
+            return "COL-OK-" + num;
+        };
+
+        MerchantBnplService isolatedService = new MerchantBnplService(
+                limitRepo, purchaseRepo, trickyFunding, outbox, idempotency, mandatePort, clock, 12, 3);
+        serviceRef.set(isolatedService);
+
+        BnplLimitView lim = isolatedService.assignLimit(
+                new AssignBnplLimitCommand("CUST-\"ISO\"\\1\nL", "MERCH-ISO", 200_000L, "TRY", 4, true),
+                "idem-iso-lim-0001", null, "MND-ISO");
+
+        // Verify null traceparent auto-generates non-zero W3C traceparent and Jackson handles special chars
+        BnplOutboxMessage limitMsg = outbox.messages.getFirst();
+        assertThat(limitMsg.traceparent())
+                .matches("^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$");
+        JsonNode limitPayload = JSON.readTree(limitMsg.payloadJson());
+        assertThat(limitPayload.get("customerRef").asText()).isEqualTo("CUST-\"ISO\"\\1\nL");
+
+        // All-zero traceparent must fail closed
+        assertThatThrownBy(() -> isolatedService.assignLimit(
+                new AssignBnplLimitCommand("CUST-BADTP", "M1", 10_000L, "TRY", 4, true),
+                "idem-bad-tp-00001", "00-00000000000000000000000000000000-0000000000000001-01", null))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        isolatedService.createPurchase(
+                new CreateBnplPurchaseCommand(lim.limitId(), "ORD-ISO-1", 20_000L, "TRY", 2,
+                        BnplFundingRail.SAVED_CARD, "card-1", LocalDate.of(2026, 12, 5)),
+                "idem-iso-pur-0001", TRACEPARENT, null);
+        isolatedService.createPurchase(
+                new CreateBnplPurchaseCommand(lim.limitId(), "ORD-ISO-2", 20_000L, "TRY", 2,
+                        BnplFundingRail.FAMILY_WALLET, "wal-2", LocalDate.of(2026, 12, 5)),
+                "idem-iso-pur-0002", TRACEPARENT, null);
+
+        outbox.messages.clear();
+        outbox.relayedCount = 0;
+        CollectionSweepView sweep = isolatedService.collectDueInstalments(
+                new RunDueCollectionsCommand(LocalDate.of(2027, 1, 5)),
+                "idem-iso-col-0001", TRACEPARENT, null);
+        assertThat(sweep.dueEvaluatedCount()).isEqualTo(2);
+        assertThat(sweep.collectedCount()).isEqualTo(1);
+        assertThat(sweep.failedCount()).isEqualTo(1);
+        assertThat(outbox.relayedCount).isEqualTo(1);
+
+        // 2. Kafka relay failure must NOT abort persistence or idempotency, and keeps outbox record pending for retry
+        KafkaTemplate<String, String> flakyKafka = Mockito.mock(KafkaTemplate.class);
+        when(flakyKafka.send(any(ProducerRecord.class)))
+                .thenThrow(new IllegalStateException("Kafka broker unavailable"))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        KafkaBnplOutboxAdapter realOutbox = new KafkaBnplOutboxAdapter(flakyKafka);
+        InMemoryBnplIdempotencyStore realIdem = new InMemoryBnplIdempotencyStore(clock);
+        MerchantBnplService kafkaResilientService = new MerchantBnplService(
+                new InMemLimitRepo(), new InMemPurchaseRepo(), fundingPort, realOutbox, realIdem, mandatePort, clock, 12, 3);
+
+        BnplLimitView persisted = kafkaResilientService.assignLimit(
+                new AssignBnplLimitCommand("CUST-KFK", "M-KFK", 30_000L, "TRY", 4, true),
+                "idem-kafka-fail-01", TRACEPARENT, "MND-KFK");
+        assertThat(realOutbox.pendingSnapshot()).hasSize(1);
+        assertThat(kafkaResilientService.getLimit(persisted.limitId()).limitId()).isEqualTo(persisted.limitId());
+
+        // Subsequent relay drains pending message once broker recovers
+        realOutbox.relayPending();
+        assertThat(realOutbox.pendingSnapshot()).isEmpty();
+    }
+
+    private static final class MutableClock extends Clock {
+        private Instant instant;
+
+        MutableClock(Instant initial) {
+            this.instant = initial;
+        }
+
+        void set(Instant next) {
+            this.instant = next;
+        }
+
+        void advance(Duration delta) {
+            this.instant = this.instant.plus(delta);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return instant;
+        }
+    }
+
     private static final class InMemLimitRepo implements BnplLimitRepository {
         private final Map<String, MerchantBnplLimit> store = new ConcurrentHashMap<>();
 
@@ -193,10 +460,16 @@ class MerchantBnplServiceTest {
 
     private static final class InMemOutbox implements BnplOutboxPort {
         private final List<BnplOutboxMessage> messages = new ArrayList<>();
+        private int relayedCount;
 
         @Override
         public void enqueue(BnplOutboxMessage message) {
             messages.add(message);
+        }
+
+        @Override
+        public void relayPending() {
+            relayedCount++;
         }
     }
 

@@ -7,6 +7,7 @@ import com.loanmanagement.bnpl.application.service.MerchantBnplService;
 import com.loanmanagement.bnpl.application.view.BnplLimitView;
 import com.loanmanagement.bnpl.application.view.BnplPurchaseView;
 import com.loanmanagement.bnpl.application.view.CollectionSweepView;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -36,7 +37,7 @@ public class BnplController {
             @RequestHeader("traceparent") String traceparent,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader(value = "X-Agent-Mandate-ID", required = false) String mandateId,
-            @RequestBody AssignBnplLimitCommand command) {
+            @Valid @RequestBody AssignBnplLimitCommand command) {
         BnplLimitView view = bnplService.assignLimit(command, idempotencyKey, traceparent, mandateId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .headers(tracingHeaders(interactionId, traceparent))
@@ -62,7 +63,7 @@ public class BnplController {
             @RequestHeader("traceparent") String traceparent,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader(value = "X-Agent-Mandate-ID", required = false) String mandateId,
-            @RequestBody CreateBnplPurchaseCommand command) {
+            @Valid @RequestBody CreateBnplPurchaseCommand command) {
         BnplPurchaseView view = bnplService.createPurchase(command, idempotencyKey, traceparent, mandateId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .headers(tracingHeaders(interactionId, traceparent))
@@ -76,7 +77,7 @@ public class BnplController {
             @RequestHeader("traceparent") String traceparent,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader(value = "X-Agent-Mandate-ID", required = false) String mandateId,
-            @RequestBody RunDueCollectionsCommand command) {
+            @Valid @RequestBody RunDueCollectionsCommand command) {
         CollectionSweepView view = bnplService.collectDueInstalments(command, idempotencyKey, traceparent, mandateId);
         return ResponseEntity.ok()
                 .headers(tracingHeaders(interactionId, traceparent))

@@ -28,9 +28,19 @@ public class BnplInstalment {
         this.updatedAt = Objects.requireNonNull(now, "now must not be null");
     }
 
-    public boolean isDueOnOrBefore(LocalDate asOfDate) {
-        return !dueDate.isAfter(asOfDate)
-                && (status == BnplInstalmentStatus.SCHEDULED || status == BnplInstalmentStatus.RETRY_PENDING);
+    public boolean isDueOnOrBefore(LocalDate asOfDate, Instant now) {
+        Objects.requireNonNull(asOfDate, "asOfDate must not be null");
+        Objects.requireNonNull(now, "now must not be null");
+        if (dueDate.isAfter(asOfDate)) {
+            return false;
+        }
+        if (status == BnplInstalmentStatus.SCHEDULED) {
+            return true;
+        }
+        if (status == BnplInstalmentStatus.RETRY_PENDING) {
+            return nextRetryAtUtc == null || !now.isBefore(nextRetryAtUtc);
+        }
+        return false;
     }
 
     public void markCollected(String collectionRef, Instant now) {

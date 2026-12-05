@@ -41,4 +41,8 @@ jacocoTestCoverageVerification {
     }
 }
 
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-Werror')
+}
+
 check.dependsOn jacocoTestCoverageVerification
