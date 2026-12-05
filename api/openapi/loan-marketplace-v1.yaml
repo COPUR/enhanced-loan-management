@@ -1,0 +1,436 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: LEND Instant Cash Loan & Multi-Lender Marketplace API
+  version: 1.0.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: >
+    Contract-first OpenAPI 3.1 specification for LN-05 (Instant Cash Loan credited to
+    family-local wallet) and LN-06 (Multi-Lender Scatter-Gather Offer Marketplace with
+    15-day pre-limit expiry and HITL approval) inside the Core Banking Loan / Wallet bounded context.
+servers:
+  - url: https://api.fintechbankx.internal
+    description: Internal Core Banking LEND Gateway
+security:
+  - DPoP: []
+paths:
+  /api/v1/loan-marketplace/offer-requests:
+    post:
+      operationId: createOfferRequest
+      summary: Scatter-gather multi-lender pre-limit loan offers (LN-06)
+      parameters:
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+        - $ref: '#/components/parameters/AgentMandateId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOfferRequest'
+      responses:
+        '201':
+          description: Ranked offers returned and 15-day pre-limit session opened
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferMarketplaceSessionView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/loan-marketplace/offer-requests/{requestId}:
+    get:
+      operationId: getOfferSession
+      summary: Retrieve ranked marketplace offers and expiry status
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: Current offer marketplace session
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferMarketplaceSessionView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/loan-marketplace/offer-requests/expire:
+    post:
+      operationId: expireStaleOffers
+      summary: Sweep and expire 15-day pre-limit loan offers emitting LoanOfferExpired
+      parameters:
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: Expiry sweep summary
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpirySweepView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/loan-marketplace/offer-requests/{requestId}/offers/{offerId}/accept:
+    post:
+      operationId: acceptOfferAndDisburse
+      summary: HITL offer acceptance, partner-bank approval, and wallet disbursement (LN-05)
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: offerId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+        - $ref: '#/components/parameters/AgentMandateId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptOfferRequest'
+      responses:
+        '200':
+          description: Loan approved, disbursed, and credited to family-local wallet
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisbursementView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+
+components:
+  securitySchemes:
+    DPoP:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.fintechbankx.internal/oauth2/token
+          scopes:
+            lend.marketplace.read: Read loan marketplace offers
+            lend.marketplace.write: Request offers and disburse approved loans
+  parameters:
+    FapiInteractionId:
+      name: X-FAPI-Interaction-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-zA-Z0-9_-]{16,64}$'
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      schema:
+        type: string
+    AgentMandateId:
+      name: X-Agent-Mandate-ID
+      in: header
+      required: false
+      schema:
+        type: string
+  responses:
+    ProblemResponse:
+      description: RFC 9457 Problem Details error response
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    CreateOfferRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - customerRef
+        - walletId
+        - requestedAmountMinorUnits
+        - currency
+        - termMonths
+        - consentGranted
+      properties:
+        customerRef:
+          type: string
+          minLength: 3
+        walletId:
+          type: string
+          minLength: 3
+        requestedAmountMinorUnits:
+          type: integer
+          format: int64
+          minimum: 10000
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        termMonths:
+          type: integer
+          minimum: 3
+          maximum: 36
+        consentGranted:
+          type: boolean
+        dryRun:
+          type: boolean
+    AcceptOfferRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - humanApproved
+        - approverRef
+      properties:
+        humanApproved:
+          type: boolean
+        approverRef:
+          type: string
+          minLength: 2
+    TurkishTaxBreakdownView:
+      type: object
+      required:
+        - bsmvMinorUnits
+        - kkdfMinorUnits
+        - bsmvRateBps
+        - kkdfRateBps
+        - effectiveAnnualAprBps
+        - totalInterestMinorUnits
+        - monthlyInstallmentMinorUnits
+        - totalRepaymentMinorUnits
+      properties:
+        bsmvMinorUnits:
+          type: integer
+          format: int64
+        kkdfMinorUnits:
+          type: integer
+          format: int64
+        bsmvRateBps:
+          type: integer
+        kkdfRateBps:
+          type: integer
+        effectiveAnnualAprBps:
+          type: integer
+        totalInterestMinorUnits:
+          type: integer
+          format: int64
+        monthlyInstallmentMinorUnits:
+          type: integer
+          format: int64
+        totalRepaymentMinorUnits:
+          type: integer
+          format: int64
+    PartnerBankOfferView:
+      type: object
+      required:
+        - offerId
+        - bankCode
+        - bankName
+        - principalMinorUnits
+        - currency
+        - termMonths
+        - nominalAnnualRateBps
+        - status
+        - expiresAtUtc
+        - taxBreakdown
+      properties:
+        offerId:
+          type: string
+        bankCode:
+          type: string
+        bankName:
+          type: string
+        principalMinorUnits:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        termMonths:
+          type: integer
+        nominalAnnualRateBps:
+          type: integer
+        status:
+          type: string
+          enum: [ACTIVE, ACCEPTED, EXPIRED]
+        expiresAtUtc:
+          type: string
+          format: date-time
+        taxBreakdown:
+          $ref: '#/components/schemas/TurkishTaxBreakdownView'
+    OfferMarketplaceSessionView:
+      type: object
+      required:
+        - requestId
+        - customerRef
+        - walletId
+        - currency
+        - status
+        - preLimitExpiresAtUtc
+        - offers
+      properties:
+        requestId:
+          type: string
+        customerRef:
+          type: string
+        walletId:
+          type: string
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [OPEN, ACCEPTED, EXPIRED]
+        preLimitExpiresAtUtc:
+          type: string
+          format: date-time
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PartnerBankOfferView'
+    DisbursementView:
+      type: object
+      required:
+        - disbursementId
+        - requestId
+        - offerId
+        - bankCode
+        - walletId
+        - amountMinorUnits
+        - currency
+        - bankChannelRef
+        - status
+        - outboxEventId
+        - occurredAtUtc
+      properties:
+        disbursementId:
+          type: string
+        requestId:
+          type: string
+        offerId:
+          type: string
+        bankCode:
+          type: string
+        walletId:
+          type: string
+        amountMinorUnits:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        bankChannelRef:
+          type: string
+        status:
+          type: string
+          enum: [DISBURSED_TO_WALLET, COMPENSATED_RETURNED_TO_LENDER]
+        outboxEventId:
+          type: string
+        occurredAtUtc:
+          type: string
+          format: date-time
+    ExpirySweepView:
+      type: object
+      required:
+        - expiredSessionsCount
+        - expiredOffersCount
+        - sweptAtUtc
+      properties:
+        expiredSessionsCount:
+          type: integer
+        expiredOffersCount:
+          type: integer
+        sweptAtUtc:
+          type: string
+          format: date-time
+    ProblemDetail:
+      type: object
+      required:
+        - status
+        - title
+        - detail
+        - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
