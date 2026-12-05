@@ -4,7 +4,7 @@
 services:
   # === DATABASE TIER ===
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: banking-postgres-test
     environment:
       POSTGRES_DB: banking_system
@@ -25,7 +25,7 @@ services:
 
   # === CACHE TIER ===
   redis:
-    image: redis:7-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis-test
     command: redis-server --requirepass redis123 --maxmemory 256mb
     ports:
@@ -124,7 +124,7 @@ services:
       ML_RISK_ASSESSMENT_ENABLED: "true"
       
       # Security Configuration
-      JWT_SECRET: enhanced_banking_jwt_secret_key_for_testing
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       
       # Performance Configuration
       JAVA_OPTS: >-
@@ -191,7 +191,7 @@ services:
 
   # === ISTIO PROXY SIMULATION (Envoy) ===
   envoy-proxy:
-    image: envoyproxy/envoy:v1.29-latest
+    image: envoyproxy/envoy:v1.37.11
     container_name: banking-envoy-test
     ports:
       - "9901:9901"  # Admin interface
@@ -209,7 +209,7 @@ services:
 
   # === MONITORING STACK ===
   prometheus:
-    image: prom/prometheus:v2.48.0
+    image: prom/prometheus:v3.5.5
     container_name: banking-prometheus-test
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -232,7 +232,7 @@ services:
       - "com.banking.tier=monitoring"
 
   grafana:
-    image: grafana/grafana:10.2.0
+    image: grafana/grafana:13.2.7
     container_name: banking-grafana-test
     environment:
       GF_SECURITY_ADMIN_USER: admin
@@ -254,7 +254,7 @@ services:
 
   # === LOAD BALANCER / API GATEWAY ===
   nginx:
-    image: nginx:1.25-alpine
+    image: nginx:1.27.5-alpine
     container_name: banking-nginx-test
     ports:
       - "80:80"

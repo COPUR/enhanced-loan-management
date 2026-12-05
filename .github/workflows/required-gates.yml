@@ -172,6 +172,17 @@ jobs:
           PY
           done <<< "${MODULES}"
 
+      - name: Publish coverage summary
+        if: always()
+        uses: COPUR/fintechbankx-platform-delivery-iac-cicd-templates/.github/actions/coverage-summary@7835fb2ebd4f2aeeb504bab5620335520cb4c210
+        with:
+          title: "Enhanced Loan Management — Coverage Summary"
+          search-root: "."
+          summary-json-path: "build/reports/coverage-summary.json"
+          min-coverage: "85"
+          fail-on-missing: "false"
+          write-step-summary: "true"
+
       - name: OpenAPI contract lint and guards (changed specs only)
         env:
           EVENT_NAME: ${{ github.event_name }}

@@ -66,7 +66,7 @@ services:
   
   # PostgreSQL Enterprise Database Cluster
   postgres-primary:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: banking-postgres-primary
     environment:
       POSTGRES_DB: banking_enterprise
@@ -103,7 +103,7 @@ services:
 
   # Redis Enterprise Cluster for Distributed Token Management
   redis-cluster-1:
-    image: redis:7-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis-cluster-1
     command: >
       redis-server
@@ -128,7 +128,7 @@ services:
         ipv4_address: 172.21.0.21
 
   redis-cluster-2:
-    image: redis:7-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis-cluster-2
     command: >
       redis-server
@@ -150,7 +150,7 @@ services:
         ipv4_address: 172.21.0.22
 
   redis-cluster-3:
-    image: redis:7-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis-cluster-3
     command: >
       redis-server
@@ -173,7 +173,7 @@ services:
 
   # Redis Cluster Initialization
   redis-cluster-init:
-    image: redis:7-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis-cluster-init
     command: >
       sh -c "sleep 10 && redis-cli --cluster create
@@ -190,7 +190,7 @@ services:
   
   # Keycloak Enterprise Identity Provider
   keycloak-enterprise:
-    image: quay.io/keycloak/keycloak:23.0
+    image: quay.io/keycloak/keycloak:26.8.2
     container_name: banking-keycloak-enterprise
     environment:
       KEYCLOAK_ADMIN: admin
@@ -230,7 +230,7 @@ services:
 
   # HashiCorp Vault for Secrets Management
   vault-enterprise:
-    image: hashicorp/vault:latest
+    image: hashicorp/vault:1.21.4
     container_name: banking-vault-enterprise
     environment:
       VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_ROOT_TOKEN:-dev-only-token}
@@ -340,7 +340,7 @@ services:
   
   # Qdrant Vector Database for AI/RAG
   qdrant-enterprise:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.20.3
     container_name: banking-qdrant-enterprise
     environment:
       QDRANT__SERVICE__HTTP_PORT: 6333
@@ -358,7 +358,7 @@ services:
 
   # Elasticsearch for Search and Analytics
   elasticsearch-enterprise:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
     container_name: banking-elasticsearch-enterprise
     environment:
       - node.name=elasticsearch-enterprise
@@ -385,7 +385,7 @@ services:
   
   # Prometheus Enterprise Monitoring
   prometheus-enterprise:
-    image: prom/prometheus:v2.47.0
+    image: prom/prometheus:v3.5.5
     container_name: banking-prometheus-enterprise
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -412,7 +412,7 @@ services:
 
   # Grafana Enterprise Dashboards
   grafana-enterprise:
-    image: grafana/grafana:10.2.0
+    image: grafana/grafana:13.2.7
     container_name: banking-grafana-enterprise
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin123}
@@ -435,7 +435,7 @@ services:
 
   # Jaeger Distributed Tracing
   jaeger-enterprise:
-    image: jaegertracing/all-in-one:1.51
+    image: jaegertracing/all-in-one:1.76.0
     container_name: banking-jaeger-enterprise
     environment:
       COLLECTOR_OTLP_ENABLED: true
@@ -456,7 +456,7 @@ services:
   
   # Envoy Proxy for Service Mesh
   envoy-proxy:
-    image: envoyproxy/envoy:v1.28-latest
+    image: envoyproxy/envoy:v1.37.11
     container_name: banking-envoy-proxy
     ports:
       - "10000:10000"
@@ -602,7 +602,7 @@ services:
   
   # Kafka UI for Event Stream Management
   kafka-ui-enterprise:
-    image: provectuslabs/kafka-ui:latest
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: banking-kafka-ui-enterprise
     environment:
       KAFKA_CLUSTERS_0_NAME: banking-enterprise-cluster
@@ -639,7 +639,7 @@ services:
 
   # Redis Insight for Redis Cluster Management
   redis-insight:
-    image: redislabs/redisinsight:latest
+    image: redislabs/redisinsight:3.10.2
     container_name: banking-redis-insight
     ports:
       - "8001:8001"

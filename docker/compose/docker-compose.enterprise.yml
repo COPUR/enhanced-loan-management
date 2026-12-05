@@ -35,7 +35,7 @@ services:
   
   # PostgreSQL Database - Primary Enterprise Database
   postgres-enterprise:
-    image: postgres:15-alpine
+    image: postgres:16.16-alpine
     container_name: banking-postgres-enterprise
     environment:
       POSTGRES_DB: banking_enterprise
@@ -71,7 +71,7 @@ services:
 
   # Redis Cache - Enterprise Caching Layer
   redis-enterprise:
-    image: redis:7-alpine
+    image: redis:8.6.9-alpine
     container_name: banking-redis-enterprise
     command: >
       redis-server 
@@ -101,7 +101,7 @@ services:
   
   # Keycloak - Enterprise Identity and Access Management
   keycloak:
-    image: quay.io/keycloak/keycloak:23.0
+    image: quay.io/keycloak/keycloak:26.8.2
     container_name: banking-keycloak
     environment:
       KEYCLOAK_ADMIN: admin
@@ -197,7 +197,7 @@ services:
   
   # Prometheus - Metrics Collection
   prometheus:
-    image: prom/prometheus:v2.47.0
+    image: prom/prometheus:v3.5.5
     container_name: banking-prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -223,7 +223,7 @@ services:
 
   # Grafana - Monitoring Dashboard
   grafana:
-    image: grafana/grafana:10.2.0
+    image: grafana/grafana:13.2.7
     container_name: banking-grafana
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin123}
@@ -369,7 +369,7 @@ services:
   
   # Nginx API Gateway and Load Balancer
   api-gateway:
-    image: nginx:1.25-alpine
+    image: nginx:1.27.5-alpine
     container_name: banking-api-gateway
     ports:
       - "80:80"
@@ -393,7 +393,7 @@ services:
   
   # Kafka UI for Development
   kafka-ui:
-    image: provectuslabs/kafka-ui:latest
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: banking-kafka-ui
     environment:
       KAFKA_CLUSTERS_0_NAME: banking-cluster

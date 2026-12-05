@@ -4,8 +4,12 @@ version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.11"
 dependencies = [
-    "asyncio>=3.4.3",
-    "openai>=1.86.0",
-    "requests>=2.32.4",
-    "websockets>=15.0.1",
+    "anyio==4.16.0",
+    "asyncio==4.0.0",
+    "certifi==2026.11.20",
+    "idna==3.21",
+    "openai==3.65.0",
+    "requests==2.34.2",
+    "urllib3==2.8.0",
+    "websockets==17.4",
 ]

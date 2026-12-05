@@ -12,10 +12,10 @@ metadata:
   name: keycloak-db-secret
   namespace: keycloak-system
 type: Opaque
-data:
-  username: a2V5Y2xvYWs=  # keycloak
-  password: a2V5Y2xvYWtfcGFzcw==  # keycloak_pass
-  database: a2V5Y2xvYWtfZGI=  # keycloak_db
+stringData:
+  username: "${KEYCLOAK_DB_USER}"
+  credential: "${KEYCLOAK_DB_CREDENTIAL}"
+  database: "${KEYCLOAK_DB_NAME}"
 ---
 apiVersion: v1
 kind: Secret
@@ -23,9 +23,9 @@ metadata:
   name: keycloak-admin-secret
   namespace: keycloak-system
 type: Opaque
-data:
-  username: YWRtaW4=  # admin
-  password: YWRtaW5fcGFzcw==  # admin_pass
+stringData:
+  username: "${KEYCLOAK_ADMIN_USER}"
+  credential: "${KEYCLOAK_ADMIN_CREDENTIAL}"
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -66,7 +66,7 @@ spec:
     spec:
       containers:
       - name: postgres
-        image: postgres:16-alpine
+        image: postgres:16.16-alpine
         env:
         - name: POSTGRES_DB
           valueFrom:
@@ -82,7 +82,7 @@ spec:
           valueFrom:
             secretKeyRef:
               name: keycloak-db-secret
-              key: password
+              key: credential
         - name: PGDATA
           value: /var/lib/postgresql/data/pgdata
         ports:
@@ -181,7 +181,7 @@ spec:
     spec:
       initContainers:
       - name: wait-for-postgres
-        image: busybox:1.36
+        image: busybox:1.37.0
         command: ['sh', '-c']
         args:
         - |
@@ -192,7 +192,7 @@ spec:
           echo "PostgreSQL is ready!"
       containers:
       - name: keycloak
-        image: quay.io/keycloak/keycloak:23.0.3
+        image: quay.io/keycloak/keycloak:26.8.2
         args:
         - start
         - --optimized
@@ -216,7 +216,7 @@ spec:
           valueFrom:
             secretKeyRef:
               name: keycloak-db-secret
-              key: password
+              key: credential
         - name: KEYCLOAK_ADMIN
           valueFrom:
             secretKeyRef:
@@ -226,7 +226,7 @@ spec:
           valueFrom:
             secretKeyRef:
               name: keycloak-admin-secret
-              key: password
+              key: credential
         - name: KC_HOSTNAME
           valueFrom:
             configMapKeyRef:
