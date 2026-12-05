@@ -429,7 +429,12 @@ function renderOffers(): void {
 
   const desktopTable = el(
     "div",
-    { className: "desktop-table-wrap" },
+    {
+      className: "desktop-table-wrap",
+      tabindex: "0",
+      role: "region",
+      "aria-label": "Credit offers table",
+    },
     el(
       "table",
       { className: "data-table" },
@@ -542,7 +547,12 @@ function renderWallets(): void {
 
   const desktopTable = el(
     "div",
-    { className: "desktop-table-wrap" },
+    {
+      className: "desktop-table-wrap",
+      tabindex: "0",
+      role: "region",
+      "aria-label": "Wallets table",
+    },
     el(
       "table",
       { className: "data-table" },
@@ -639,7 +649,12 @@ function renderLoans(): void {
 
   const desktopTable = el(
     "div",
-    { className: "desktop-table-wrap" },
+    {
+      className: "desktop-table-wrap",
+      tabindex: "0",
+      role: "region",
+      "aria-label": "Loans table",
+    },
     el(
       "table",
       { className: "data-table" },

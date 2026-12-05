@@ -265,7 +265,12 @@ function renderOffers() {
         }
         return el("tr", undefined, el("td", undefined, el("strong", undefined, o.offerId), el("br"), el("span", { className: "meta-text" }, o.approvalId)), el("td", undefined, o.customerRef, el("br"), el("span", { className: "meta-text" }, o.lenderName)), el("td", { className: "tabular-nums" }, formatAed(o.offerAmountAed), el("br"), el("span", { className: "meta-text" }, `Total ${formatAed(o.totalRepayableAed)}`)), el("td", { className: "tabular-nums" }, `${o.termMonths} mo · ${o.aprPct.toFixed(1)}% APR`), el("td", undefined, buildStatusBadge(o.status)), el("td", undefined, actionNode));
     });
-    const desktopTable = el("div", { className: "desktop-table-wrap" }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Offer / Approval"), el("th", { scope: "col" }, "Customer & Lender"), el("th", { scope: "col" }, "Principal & Total"), el("th", { scope: "col" }, "Term & APR"), el("th", { scope: "col" }, "Gate Status"), el("th", { scope: "col" }, "Action"))), el("tbody", undefined, ...desktopRows)));
+    const desktopTable = el("div", {
+        className: "desktop-table-wrap",
+        tabindex: "0",
+        role: "region",
+        "aria-label": "Credit offers table",
+    }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Offer / Approval"), el("th", { scope: "col" }, "Customer & Lender"), el("th", { scope: "col" }, "Principal & Total"), el("th", { scope: "col" }, "Term & APR"), el("th", { scope: "col" }, "Gate Status"), el("th", { scope: "col" }, "Action"))), el("tbody", undefined, ...desktopRows)));
     const mobileCards = filtered.map((o) => {
         let actionNode;
         if (o.status === "AWAIT_HUMAN") {
@@ -292,7 +297,12 @@ function renderWallets() {
         return;
     }
     const desktopRows = filtered.map((w) => el("tr", undefined, el("td", undefined, el("strong", undefined, w.walletId), el("br"), el("span", { className: "meta-text" }, w.customerRef)), el("td", { className: "tabular-nums" }, formatAed(w.balanceAed)), el("td", { className: "tabular-nums" }, formatAed(w.topUpsTotalAed), el("br"), el("span", { className: "meta-text" }, `Checkout ${formatAed(w.checkoutTotalAed)}`)), el("td", undefined, el("div", { className: "progress-numeric tabular-nums" }, `${w.bnplUtilizationPct.toFixed(1)}% (${formatAed(w.bnplUtilizedAed)} / ${formatAed(w.bnplGrantedLimitAed)})`), buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`)), el("td", { className: "tabular-nums" }, formatAed(w.cashbackBalanceAed)), el("td", undefined, buildStatusBadge(w.status))));
-    const desktopTable = el("div", { className: "desktop-table-wrap" }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Wallet & Customer"), el("th", { scope: "col" }, "Balance"), el("th", { scope: "col" }, "Top-Ups & Checkout"), el("th", { scope: "col" }, "BNPL Limit Utilisation"), el("th", { scope: "col" }, "Cashback"), el("th", { scope: "col" }, "Status"))), el("tbody", undefined, ...desktopRows)));
+    const desktopTable = el("div", {
+        className: "desktop-table-wrap",
+        tabindex: "0",
+        role: "region",
+        "aria-label": "Wallets table",
+    }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Wallet & Customer"), el("th", { scope: "col" }, "Balance"), el("th", { scope: "col" }, "Top-Ups & Checkout"), el("th", { scope: "col" }, "BNPL Limit Utilisation"), el("th", { scope: "col" }, "Cashback"), el("th", { scope: "col" }, "Status"))), el("tbody", undefined, ...desktopRows)));
     const mobileCards = filtered.map((w) => el("article", { className: "mobile-record-card" }, el("div", { className: "mobile-record-head" }, el("div", undefined, el("h3", { className: "card-title" }, `${w.walletId} · ${w.customerRef}`), el("p", { className: "meta-text" }, `Next instalment ${formatAed(w.nextInstalmentAed)} · ${w.nextInstalmentDueDate}`)), buildStatusBadge(w.status)), el("dl", { className: "mobile-record-dl" }, buildDetailPair("Wallet Balance", formatAed(w.balanceAed), "tabular-nums"), buildDetailPair("Top-Ups Total", formatAed(w.topUpsTotalAed), "tabular-nums"), buildDetailPair("Cashback", formatAed(w.cashbackBalanceAed), "tabular-nums"), buildDetailPair("BNPL Utilised", `${w.bnplUtilizationPct.toFixed(1)}%`, "tabular-nums")), buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`)));
     container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
 }
@@ -308,7 +318,12 @@ function renderLoans() {
         return;
     }
     const desktopRows = filtered.map((l) => el("tr", undefined, el("td", undefined, el("strong", undefined, l.loanId), el("br"), el("span", { className: "meta-text" }, l.customerRef)), el("td", undefined, l.lenderName), el("td", { className: "tabular-nums" }, formatAed(l.principalAed), el("br"), el("span", { className: "meta-text" }, `${l.aprPct.toFixed(1)}% APR`)), el("td", { className: "tabular-nums" }, `${l.paidInstalments} / ${l.totalInstalments} paid`, el("br"), el("span", { className: "meta-text" }, `${formatAed(l.monthlyInstalmentAed)}/mo`)), el("td", undefined, buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.delinquencyBucket} (${l.daysPastDue}d)` : "CURRENT")), el("td", undefined, buildStatusBadge(l.status))));
-    const desktopTable = el("div", { className: "desktop-table-wrap" }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Loan & Customer"), el("th", { scope: "col" }, "Lender"), el("th", { scope: "col" }, "Principal & APR"), el("th", { scope: "col" }, "Instalments"), el("th", { scope: "col" }, "Delinquency"), el("th", { scope: "col" }, "Status"))), el("tbody", undefined, ...desktopRows)));
+    const desktopTable = el("div", {
+        className: "desktop-table-wrap",
+        tabindex: "0",
+        role: "region",
+        "aria-label": "Loans table",
+    }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Loan & Customer"), el("th", { scope: "col" }, "Lender"), el("th", { scope: "col" }, "Principal & APR"), el("th", { scope: "col" }, "Instalments"), el("th", { scope: "col" }, "Delinquency"), el("th", { scope: "col" }, "Status"))), el("tbody", undefined, ...desktopRows)));
     const mobileCards = filtered.map((l) => el("article", { className: "mobile-record-card" }, el("div", { className: "mobile-record-head" }, el("div", undefined, el("h3", { className: "card-title" }, `${l.loanId} · ${formatAed(l.principalAed)}`), el("p", { className: "meta-text" }, `${l.lenderName} · ${l.customerRef}`)), buildStatusBadge(l.status)), el("dl", { className: "mobile-record-dl" }, buildDetailPair("Instalments", `${l.paidInstalments} / ${l.totalInstalments} paid`, "tabular-nums"), buildDetailPair("Monthly", formatAed(l.monthlyInstalmentAed), "tabular-nums"), buildDetailPair("APR", `${l.aprPct.toFixed(1)}%`, "tabular-nums"), buildDetailPair("Delinquency", buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.daysPastDue}d DPD` : "CURRENT")))));
     container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
 }

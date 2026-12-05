@@ -28,12 +28,11 @@ async function runAxeCheck(page, label) {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
-  const severe = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  if (severe.length > 0) {
-    console.error(`AXE VIOLATIONS [${label}]:`, JSON.stringify(severe, null, 2));
+  if (results.violations.length > 0) {
+    console.error(`AXE VIOLATIONS [${label}]:`, JSON.stringify(results.violations, null, 2));
   }
-  assert.equal(severe.length, 0, `Expected 0 critical/serious axe violations in ${label}, got ${severe.length}`);
-  console.log(`AXE PASS [${label}]: 0 critical/serious violations (${results.passes.length} rules passed)`);
+  assert.equal(results.violations.length, 0, `Expected 0 axe violations in ${label}, got ${results.violations.length}`);
+  console.log(`AXE PASS [${label}]: 0 violations (${results.passes.length} rules passed)`);
 }
 
 async function assertNoHorizontalOverflowAndTouchTargets(page, label) {
@@ -124,11 +123,15 @@ async function main() {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await assertNoHorizontalOverflowAndTouchTargets(page, "1440x900-dark");
+    await runAxeCheck(page, "1440x900-dark");
     await page.setViewportSize({ width: 768, height: 900 });
     await assertNoHorizontalOverflowAndTouchTargets(page, "768x900-dark");
+    await runAxeCheck(page, "768x900-dark");
+    await page.click("#theme-toggle");
+    await assertNoHorizontalOverflowAndTouchTargets(page, "768x900-light");
+    await runAxeCheck(page, "768x900-light");
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.click("#theme-toggle");
     await page.locator('.desktop-table-wrap .open-hitl-btn[data-approval-id="apr_501"]').click();
     await page.waitForSelector("#hitl-drawer-backdrop:not([hidden])");
     await assertNoHorizontalOverflowAndTouchTargets(page, "1280x800-hitl-drawer");
