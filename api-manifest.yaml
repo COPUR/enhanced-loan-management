@@ -1,6 +1,6 @@
 schemaVersion: 1.0.0
-serviceId: svc-ln-loan-marketplace
-boundedContext: core-banking-loan-marketplace
+serviceId: svc-ln-enhanced-loan-management
+boundedContext: core-banking-lending
 domainFamily: LEND
 ownerSquad: elms-lending
 exposure: internal
@@ -23,3 +23,15 @@ apis:
     specPath: api/asyncapi/loan-marketplace-v1.yaml
     exposure: internal
     aspCatalogSlug: lend-loan-marketplace-events
+  - id: merchant-bnpl
+    kind: openapi
+    version: 1.0.0
+    specPath: api/openapi/merchant-bnpl-v1.yaml
+    exposure: internal
+    aspCatalogSlug: lend-merchant-bnpl
+  - id: merchant-bnpl-events
+    kind: asyncapi
+    version: 1.0.0
+    specPath: api/asyncapi/merchant-bnpl-v1.yaml
+    exposure: internal
+    aspCatalogSlug: lend-merchant-bnpl-events

@@ -1,0 +1,148 @@
+asyncapi: 3.0.0
+info:
+  title: LEND Merchant BNPL Limit & Instalment Events
+  version: 1.0.0
+  description: >
+    CloudEvents 1.0 domain events emitted via transactional outbox for LN-08
+    (Merchant BNPL limit assignment, checkout purchase creation, and due-date
+    instalment auto-collection/failure).
+servers:
+  kafkaInternal:
+    host: kafka.fintechbankx.internal:9092
+    protocol: kafka
+    description: Internal Core Banking LEND Kafka Cluster
+channels:
+  limitAssigned:
+    address: evt.bnpl.limit.assigned.v1
+    messages:
+      BnplLimitAssigned:
+        $ref: '#/components/messages/BnplLimitAssigned'
+  purchaseCreated:
+    address: evt.bnpl.purchase.created.v1
+    messages:
+      BnplPurchaseCreated:
+        $ref: '#/components/messages/BnplPurchaseCreated'
+  instalmentCollected:
+    address: evt.bnpl.instalment.collected.v1
+    messages:
+      BnplInstalmentCollected:
+        $ref: '#/components/messages/BnplInstalmentCollected'
+  instalmentFailed:
+    address: evt.bnpl.instalment.failed.v1
+    messages:
+      BnplInstalmentFailed:
+        $ref: '#/components/messages/BnplInstalmentFailed'
+operations:
+  publishLimitAssigned:
+    action: send
+    channel:
+      $ref: '#/channels/limitAssigned'
+  publishPurchaseCreated:
+    action: send
+    channel:
+      $ref: '#/channels/purchaseCreated'
+  publishInstalmentCollected:
+    action: send
+    channel:
+      $ref: '#/channels/instalmentCollected'
+  publishInstalmentFailed:
+    action: send
+    channel:
+      $ref: '#/channels/instalmentFailed'
+components:
+  messages:
+    BnplLimitAssigned:
+      name: BnplLimitAssigned
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/BnplLimitAssignedPayload'
+    BnplPurchaseCreated:
+      name: BnplPurchaseCreated
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/BnplPurchaseCreatedPayload'
+    BnplInstalmentCollected:
+      name: BnplInstalmentCollected
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/BnplInstalmentCollectedPayload'
+    BnplInstalmentFailed:
+      name: BnplInstalmentFailed
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/BnplInstalmentFailedPayload'
+  schemas:
+    CloudEventsHeaders:
+      type: object
+      additionalProperties: false
+      required: [ce_id, ce_type, ce_specversion, ce_source, ce_time, traceparent]
+      properties:
+        ce_id: { type: string, minLength: 1 }
+        ce_type: { type: string, minLength: 1 }
+        ce_specversion: { type: string, const: '1.0' }
+        ce_source: { type: string, minLength: 1 }
+        ce_time: { type: string, format: date-time }
+        traceparent: { type: string, pattern: '^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$' }
+        mandateid: { type: string }
+    BnplLimitAssignedPayload:
+      type: object
+      additionalProperties: false
+      required: [limitId, customerRef, merchantId, approvedLimitMinorUnits, currency, maxInstalments, assignedAtUtc]
+      properties:
+        limitId: { type: string, minLength: 1 }
+        customerRef: { type: string, minLength: 1 }
+        merchantId: { type: string, minLength: 1 }
+        approvedLimitMinorUnits: { type: integer, format: int64, minimum: 1 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        maxInstalments: { type: integer, minimum: 2, maximum: 12 }
+        assignedAtUtc: { type: string, format: date-time }
+    BnplPurchaseCreatedPayload:
+      type: object
+      additionalProperties: false
+      required: [purchaseId, limitId, orderId, merchantId, principalMinorUnits, currency, instalmentsCount, fundingRail, createdAtUtc]
+      properties:
+        purchaseId: { type: string, minLength: 1 }
+        limitId: { type: string, minLength: 1 }
+        orderId: { type: string, minLength: 1 }
+        merchantId: { type: string, minLength: 1 }
+        principalMinorUnits: { type: integer, format: int64, minimum: 1 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        instalmentsCount: { type: integer, minimum: 2, maximum: 12 }
+        fundingRail: { type: string, enum: [SAVED_CARD, FAMILY_WALLET] }
+        createdAtUtc: { type: string, format: date-time }
+    BnplInstalmentCollectedPayload:
+      type: object
+      additionalProperties: false
+      required: [purchaseId, limitId, instalmentNumber, amountMinorUnits, currency, fundingRail, collectionRef, collectedAtUtc]
+      properties:
+        purchaseId: { type: string, minLength: 1 }
+        limitId: { type: string, minLength: 1 }
+        instalmentNumber: { type: integer, minimum: 1, maximum: 12 }
+        amountMinorUnits: { type: integer, format: int64, minimum: 1 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        fundingRail: { type: string, enum: [SAVED_CARD, FAMILY_WALLET] }
+        collectionRef: { type: string, minLength: 1 }
+        collectedAtUtc: { type: string, format: date-time }
+    BnplInstalmentFailedPayload:
+      type: object
+      additionalProperties: false
+      required: [purchaseId, limitId, instalmentNumber, amountMinorUnits, currency, fundingRail, reasonCode, retryAttempt, nextRetryAtUtc, failedAtUtc]
+      properties:
+        purchaseId: { type: string, minLength: 1 }
+        limitId: { type: string, minLength: 1 }
+        instalmentNumber: { type: integer, minimum: 1, maximum: 12 }
+        amountMinorUnits: { type: integer, format: int64, minimum: 1 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        fundingRail: { type: string, enum: [SAVED_CARD, FAMILY_WALLET] }
+        reasonCode: { type: string, minLength: 1 }
+        retryAttempt: { type: integer, minimum: 1 }
+        nextRetryAtUtc: { type: string, format: date-time }
+        failedAtUtc: { type: string, format: date-time }
