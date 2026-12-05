@@ -1,0 +1,179 @@
+asyncapi: 3.0.0
+info:
+  title: LEND Instant Cash Loan & Offer Marketplace Events
+  version: 1.0.0
+  description: >
+    CloudEvents domain events emitted via transactional outbox for LN-05 and LN-06
+    inside the Core Banking Loan / Wallet bounded context.
+servers:
+  kafkaInternal:
+    host: kafka.fintechbankx.internal:9092
+    protocol: kafka
+    description: Internal Core Banking LEND Kafka Cluster
+channels:
+  offerReceived:
+    address: evt.ln.offer.received.v1
+    messages:
+      LoanOfferReceived:
+        $ref: '#/components/messages/LoanOfferReceived'
+  offerExpired:
+    address: evt.ln.offer.expired.v1
+    messages:
+      LoanOfferExpired:
+        $ref: '#/components/messages/LoanOfferExpired'
+  loanDisbursed:
+    address: evt.ln.loan.disbursed.v1
+    messages:
+      LoanDisbursed:
+        $ref: '#/components/messages/LoanDisbursed'
+  walletCredited:
+    address: evt.wallet.credited.v1
+    messages:
+      WalletCredited:
+        $ref: '#/components/messages/WalletCredited'
+  walletCreditFailed:
+    address: wallet.credit.failed.v1
+    messages:
+      WalletCreditFailed:
+        $ref: '#/components/messages/WalletCreditFailed'
+  loanDisbursementCompensated:
+    address: evt.ln.loan.disbursement-compensated.v1
+    messages:
+      LoanDisbursementCompensated:
+        $ref: '#/components/messages/LoanDisbursementCompensated'
+operations:
+  publishOfferReceived:
+    action: send
+    channel:
+      $ref: '#/channels/offerReceived'
+  publishOfferExpired:
+    action: send
+    channel:
+      $ref: '#/channels/offerExpired'
+  publishLoanDisbursed:
+    action: send
+    channel:
+      $ref: '#/channels/loanDisbursed'
+  publishWalletCredited:
+    action: send
+    channel:
+      $ref: '#/channels/walletCredited'
+  publishWalletCreditFailed:
+    action: send
+    channel:
+      $ref: '#/channels/walletCreditFailed'
+  publishLoanDisbursementCompensated:
+    action: send
+    channel:
+      $ref: '#/channels/loanDisbursementCompensated'
+components:
+  messages:
+    LoanOfferReceived:
+      name: LoanOfferReceived
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/OfferEventPayload'
+    LoanOfferExpired:
+      name: LoanOfferExpired
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/OfferExpiredPayload'
+    LoanDisbursed:
+      name: LoanDisbursed
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/DisbursementPayload'
+    WalletCredited:
+      name: WalletCredited
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/DisbursementPayload'
+    WalletCreditFailed:
+      name: WalletCreditFailed
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/CompensationPayload'
+    LoanDisbursementCompensated:
+      name: LoanDisbursementCompensated
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/CompensationPayload'
+  schemas:
+    CloudEventsHeaders:
+      type: object
+      required:
+        - ce_id
+        - ce_type
+        - ce_specversion
+        - ce_source
+        - ce_time
+        - traceparent
+      properties:
+        ce_id:
+          type: string
+        ce_type:
+          type: string
+        ce_specversion:
+          type: string
+          const: '1.0'
+        ce_source:
+          type: string
+        ce_time:
+          type: string
+          format: date-time
+        traceparent:
+          type: string
+        mandateid:
+          type: string
+    OfferEventPayload:
+      type: object
+      required: [requestId, offerId, bankCode, principalMinorUnits, effectiveAnnualAprBps, expiresAtUtc]
+      properties:
+        requestId: { type: string }
+        offerId: { type: string }
+        bankCode: { type: string }
+        principalMinorUnits: { type: integer, format: int64 }
+        effectiveAnnualAprBps: { type: integer }
+        expiresAtUtc: { type: string, format: date-time }
+    OfferExpiredPayload:
+      type: object
+      required: [requestId, offerId, bankCode, expiredAtUtc]
+      properties:
+        requestId: { type: string }
+        offerId: { type: string }
+        bankCode: { type: string }
+        expiredAtUtc: { type: string, format: date-time }
+    DisbursementPayload:
+      type: object
+      required: [disbursementId, requestId, offerId, bankCode, walletId, amountMinorUnits, currency]
+      properties:
+        disbursementId: { type: string }
+        requestId: { type: string }
+        offerId: { type: string }
+        bankCode: { type: string }
+        walletId: { type: string }
+        amountMinorUnits: { type: integer, format: int64 }
+        currency: { type: string }
+    CompensationPayload:
+      type: object
+      required: [disbursementId, requestId, offerId, bankCode, walletId, reasonCode, compensationRef]
+      properties:
+        disbursementId: { type: string }
+        requestId: { type: string }
+        offerId: { type: string }
+        bankCode: { type: string }
+        walletId: { type: string }
+        reasonCode: { type: string }
+        compensationRef: { type: string }

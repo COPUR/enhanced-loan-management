@@ -1,0 +1,25 @@
+schemaVersion: 1.0.0
+serviceId: svc-ln-loan-marketplace
+boundedContext: core-banking-loan-marketplace
+domainFamily: LEND
+ownerSquad: elms-lending
+exposure: internal
+apis:
+  - id: enterprise-banking-api
+    kind: openapi
+    version: 2.1.0
+    specPath: src/main/resources/openapi/enterprise-banking-api.yaml
+    exposure: internal
+    aspCatalogSlug: lend-enterprise-banking
+  - id: loan-marketplace
+    kind: openapi
+    version: 1.0.0
+    specPath: api/openapi/loan-marketplace-v1.yaml
+    exposure: internal
+    aspCatalogSlug: lend-loan-marketplace
+  - id: loan-marketplace-events
+    kind: asyncapi
+    version: 1.0.0
+    specPath: api/asyncapi/loan-marketplace-v1.yaml
+    exposure: internal
+    aspCatalogSlug: lend-loan-marketplace-events
