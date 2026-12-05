@@ -1,0 +1,336 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: LEND Merchant BNPL Limit & Instalment Collection API
+  version: 1.0.0
+  license:
+    name: MIT
+  description: >
+    Contract-first OpenAPI 3.1 specification for LN-08 (Merchant BNPL limit assignment,
+    checkout purchases up to 12 instalments, and due-date auto-collection over in-family
+    saved card or family-local wallet rails) inside the Core Banking LEND bounded context.
+servers:
+  - url: https://api.fintechbankx.internal
+    description: Internal Core Banking LEND Gateway
+security:
+  - FAPI2_DPoP: []
+paths:
+  /api/v1/bnpl/limits:
+    post:
+      operationId: assignMerchantBnplLimit
+      summary: Assign or activate a merchant BNPL credit limit (LN-08)
+      security:
+        - FAPI2_DPoP: [lend.bnpl.write]
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/AgentMandateId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignBnplLimitRequest'
+      responses:
+        '201':
+          description: BNPL limit assigned
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BnplLimitView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/bnpl/limits/{limitId}:
+    get:
+      operationId: getMerchantBnplLimit
+      summary: Query merchant BNPL credit limit and available balance
+      security:
+        - FAPI2_DPoP: [lend.bnpl.read]
+      parameters:
+        - name: limitId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: Current BNPL limit details
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BnplLimitView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/bnpl/purchases:
+    post:
+      operationId: createBnplPurchase
+      summary: Create checkout BNPL purchase with up to 12 instalments (LN-08)
+      security:
+        - FAPI2_DPoP: [lend.bnpl.write]
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/AgentMandateId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBnplPurchaseRequest'
+      responses:
+        '201':
+          description: BNPL purchase created and minor-unit schedule generated
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BnplPurchaseView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/bnpl/collections/run:
+    post:
+      operationId: collectDueInstalments
+      summary: Collect due BNPL instalments via saved card or family-local wallet rail
+      security:
+        - FAPI2_DPoP: [lend.bnpl.collect]
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/AgentMandateId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunDueCollectionsRequest'
+      responses:
+        '200':
+          description: Due-date instalment collection sweep result
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionSweepView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+
+components:
+  securitySchemes:
+    FAPI2_DPoP:
+      type: oauth2
+      description: FAPI 2.0 OAuth2 with DPoP sender-constrained access tokens
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.fintechbankx.internal/oauth2/token
+          scopes:
+            lend.bnpl.read: Read BNPL limit and purchase schedules
+            lend.bnpl.write: Assign BNPL limits and create purchases
+            lend.bnpl.collect: Run due-date BNPL instalment auto-collection
+  parameters:
+    AuthorizationHeader:
+      name: Authorization
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^(DPoP|Bearer)\s+\S+$'
+    DpopHeader:
+      name: DPoP
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 10
+    FapiInteractionId:
+      name: X-FAPI-Interaction-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TraceparentRequired:
+      name: traceparent
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-zA-Z0-9_-]{16,64}$'
+    AgentMandateId:
+      name: X-Agent-Mandate-ID
+      in: header
+      required: false
+      schema:
+        type: string
+  responses:
+    ProblemResponse:
+      description: RFC 9457 Problem Details error response
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    AssignBnplLimitRequest:
+      type: object
+      additionalProperties: false
+      required: [customerRef, merchantId, approvedLimitMinorUnits, currency, maxInstalments, consentGranted]
+      properties:
+        customerRef: { type: string, minLength: 3 }
+        merchantId: { type: string, minLength: 3 }
+        approvedLimitMinorUnits: { type: integer, format: int64, minimum: 1000 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        maxInstalments: { type: integer, minimum: 2, maximum: 12 }
+        consentGranted: { type: boolean }
+    CreateBnplPurchaseRequest:
+      type: object
+      additionalProperties: false
+      required: [limitId, orderId, amountMinorUnits, currency, instalmentsCount, fundingRail, fundingRef, purchaseDate]
+      properties:
+        limitId: { type: string, minLength: 3 }
+        orderId: { type: string, minLength: 3 }
+        amountMinorUnits: { type: integer, format: int64, minimum: 100 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        instalmentsCount: { type: integer, minimum: 2, maximum: 12 }
+        fundingRail: { type: string, enum: [SAVED_CARD, FAMILY_WALLET] }
+        fundingRef: { type: string, minLength: 3 }
+        purchaseDate: { type: string, format: date }
+    RunDueCollectionsRequest:
+      type: object
+      additionalProperties: false
+      required: [asOfDate]
+      properties:
+        asOfDate: { type: string, format: date }
+    BnplLimitView:
+      type: object
+      required: [limitId, customerRef, merchantId, approvedLimitMinorUnits, utilizedMinorUnits, availableMinorUnits, currency, maxInstalments, status, assignedAtUtc]
+      properties:
+        limitId: { type: string }
+        customerRef: { type: string }
+        merchantId: { type: string }
+        approvedLimitMinorUnits: { type: integer, format: int64 }
+        utilizedMinorUnits: { type: integer, format: int64 }
+        availableMinorUnits: { type: integer, format: int64 }
+        currency: { type: string }
+        maxInstalments: { type: integer }
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        assignedAtUtc: { type: string, format: date-time }
+    BnplInstalmentView:
+      type: object
+      required: [instalmentNumber, dueDate, amountMinorUnits, status, retryAttempt]
+      properties:
+        instalmentNumber: { type: integer }
+        dueDate: { type: string, format: date }
+        amountMinorUnits: { type: integer, format: int64 }
+        status: { type: string, enum: [SCHEDULED, COLLECTED, RETRY_PENDING, FAILED] }
+        retryAttempt: { type: integer }
+    BnplPurchaseView:
+      type: object
+      required: [purchaseId, limitId, merchantId, orderId, principalMinorUnits, currency, instalmentsCount, fundingRail, schedule, createdAtUtc]
+      properties:
+        purchaseId: { type: string }
+        limitId: { type: string }
+        merchantId: { type: string }
+        orderId: { type: string }
+        principalMinorUnits: { type: integer, format: int64 }
+        currency: { type: string }
+        instalmentsCount: { type: integer }
+        fundingRail: { type: string, enum: [SAVED_CARD, FAMILY_WALLET] }
+        schedule:
+          type: array
+          items:
+            $ref: '#/components/schemas/BnplInstalmentView'
+        createdAtUtc: { type: string, format: date-time }
+    CollectionSweepView:
+      type: object
+      required: [asOfDate, dueEvaluatedCount, collectedCount, failedCount, collectedMinorUnits]
+      properties:
+        asOfDate: { type: string, format: date }
+        dueEvaluatedCount: { type: integer }
+        collectedCount: { type: integer }
+        failedCount: { type: integer }
+        collectedMinorUnits: { type: integer, format: int64 }
+    ProblemDetail:
+      type: object
+      required: [status, title, detail, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }

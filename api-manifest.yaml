@@ -1,0 +1,25 @@
+schemaVersion: 1.0.0
+serviceId: svc-ln-merchant-bnpl
+boundedContext: core-banking-merchant-bnpl
+domainFamily: LEND
+ownerSquad: elms-lending
+exposure: internal
+apis:
+  - id: enterprise-banking-api
+    kind: openapi
+    version: 2.1.0
+    specPath: src/main/resources/openapi/enterprise-banking-api.yaml
+    exposure: internal
+    aspCatalogSlug: lend-enterprise-banking
+  - id: merchant-bnpl
+    kind: openapi
+    version: 1.0.0
+    specPath: api/openapi/merchant-bnpl-v1.yaml
+    exposure: internal
+    aspCatalogSlug: lend-merchant-bnpl
+  - id: merchant-bnpl-events
+    kind: asyncapi
+    version: 1.0.0
+    specPath: api/asyncapi/merchant-bnpl-v1.yaml
+    exposure: internal
+    aspCatalogSlug: lend-merchant-bnpl-events
