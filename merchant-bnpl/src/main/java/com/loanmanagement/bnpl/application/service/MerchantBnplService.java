@@ -8,6 +8,7 @@ import com.loanmanagement.bnpl.application.command.AssignBnplLimitCommand;
 import com.loanmanagement.bnpl.application.command.CreateBnplPurchaseCommand;
 import com.loanmanagement.bnpl.application.command.RunDueCollectionsCommand;
 import com.loanmanagement.bnpl.application.exception.BnplLimitNotFoundException;
+import com.loanmanagement.bnpl.application.exception.BnplRuleViolationException;
 import com.loanmanagement.bnpl.application.exception.ConcurrentCollectionException;
 import com.loanmanagement.bnpl.application.exception.ConsentRequiredException;
 import com.loanmanagement.bnpl.application.exception.InsufficientBnplLimitException;
@@ -216,7 +217,7 @@ public class MerchantBnplService {
             throw new IllegalArgumentException("Purchase amount must be positive");
         }
         if (cmd.instalmentsCount() < 2 || cmd.instalmentsCount() > limit.getMaxInstalments()) {
-            throw new IllegalArgumentException(
+            throw new BnplRuleViolationException(
                     "instalmentsCount must be between 2 and limit maxInstalments (" + limit.getMaxInstalments() + ")");
         }
         if (cmd.orderId() == null || cmd.orderId().isBlank()

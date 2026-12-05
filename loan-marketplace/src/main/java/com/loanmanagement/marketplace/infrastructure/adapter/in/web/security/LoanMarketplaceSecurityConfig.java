@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -31,6 +32,7 @@ import java.io.IOException;
 public class LoanMarketplaceSecurityConfig {
 
     @Bean
+    @Order(20)
     public SecurityFilterChain loanMarketplaceSecurityFilterChain(
             HttpSecurity http,
             DpopProofValidator dpopProofValidator,
@@ -40,6 +42,7 @@ public class LoanMarketplaceSecurityConfig {
         DpopProofValidationFilter dpopFilter =
                 new DpopProofValidationFilter(dpopProofValidator, marketplaceAuthenticationEntryPoint);
         return http
+                .securityMatcher("/api/v1/loan-marketplace/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth

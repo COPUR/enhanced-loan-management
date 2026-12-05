@@ -62,7 +62,7 @@ public class LoanMarketplaceProblemAdvice {
 
     @ExceptionHandler(OfferExpiredException.class)
     public ResponseEntity<ProblemDetail> handleOfferExpired(OfferExpiredException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "OFFER_EXPIRED", ex.getMessage());
+        return problem(HttpStatus.CONFLICT, "OFFER_EXPIRED", ex.getMessage());
     }
 
     @ExceptionHandler(WalletDisbursementCompensationException.class)

@@ -1,0 +1,118 @@
+package com.loanmanagement.acceptance.support;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.Network;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.kafka.ConfluentKafkaContainer;
+import org.testcontainers.utility.DockerImageName;
+
+public final class TestcontainersStack {
+
+    private static final Network LEND_NETWORK = Network.newNetwork();
+
+    public static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"))
+                    .withNetwork(LEND_NETWORK)
+                    .withNetworkAliases("lend-postgres")
+                    .withDatabaseName("lend_acceptance")
+                    .withUsername("lend")
+                    .withPassword("lend_secret");
+
+    public static final ConfluentKafkaContainer KAFKA =
+            new ConfluentKafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.4.0"))
+                    .withNetwork(LEND_NETWORK)
+                    .withNetworkAliases("lend-kafka");
+
+    @SuppressWarnings("resource")
+    public static final GenericContainer<?> REDIS =
+            new GenericContainer<>(DockerImageName.parse("redis:7.4-alpine"))
+                    .withNetwork(LEND_NETWORK)
+                    .withNetworkAliases("lend-redis")
+                    .withExposedPorts(6379);
+
+    public static final WireMockServer WIREMOCK =
+            new WireMockServer(WireMockConfiguration.wireMockConfig().dynamicPort());
+
+    private static volatile boolean started = false;
+
+    private TestcontainersStack() {
+    }
+
+    public static synchronized void ensureStarted() {
+        if (started) {
+            return;
+        }
+        POSTGRES.start();
+        KAFKA.start();
+        REDIS.start();
+        WIREMOCK.start();
+        resetWireMockDefaults();
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            WIREMOCK.stop();
+            REDIS.stop();
+            KAFKA.stop();
+            POSTGRES.stop();
+        }));
+        started = true;
+    }
+
+    public static void registerProperties(DynamicPropertyRegistry registry) {
+        ensureStarted();
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("spring.datasource.driver-class-name", POSTGRES::getDriverClassName);
+        registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        registry.add("spring.data.redis.host", REDIS::getHost);
+        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+        registry.add("lend.acceptance.wiremock-url", () -> "http://localhost:" + WIREMOCK.port());
+    }
+
+    public static void resetWireMockDefaults() {
+        WIREMOCK.resetAll();
+        stubHealthyPartnerBank("GARANTI", "Garanti BBVA", 3490, "BNK-GARANTI-001", "RET-GARANTI-001");
+        stubHealthyPartnerBank("YAPI_KREDI", "Yapi Kredi", 3850, "BNK-YAPI-001", "RET-YAPI-001");
+        stubHealthyPartnerBank("ISBANK", "Isbank", 4190, "BNK-ISBANK-001", "RET-ISBANK-001");
+        WIREMOCK.stubFor(WireMock.post(WireMock.urlPathMatching("/funding/collect/.*"))
+                .willReturn(WireMock.okJson("{\"collectionRef\":\"COL-WM-OK\"}")));
+    }
+
+    public static void stubUnonboardedPartnerBank(String bankCode) {
+        WIREMOCK.stubFor(WireMock.post(WireMock.urlEqualTo("/partner-banks/" + bankCode + "/quotes"))
+                .willReturn(WireMock.status(404)));
+    }
+
+    public static void stubHealthyPartnerBank(
+            String bankCode,
+            String bankName,
+            int nominalAnnualRateBps,
+            String channelRef,
+            String compRef) {
+        WIREMOCK.stubFor(WireMock.post(WireMock.urlEqualTo("/partner-banks/" + bankCode + "/quotes"))
+                .willReturn(WireMock.okJson("""
+                        {"bankName":"%s","nominalAnnualRateBps":%d,"bsmvRateBps":1500,"kkdfRateBps":1500}
+                        """.formatted(bankName, nominalAnnualRateBps))));
+        WIREMOCK.stubFor(WireMock.post(WireMock.urlEqualTo("/partner-banks/" + bankCode + "/approve"))
+                .willReturn(WireMock.okJson("""
+                        {"bankChannelRef":"%s"}
+                        """.formatted(channelRef))));
+        WIREMOCK.stubFor(WireMock.post(WireMock.urlEqualTo("/partner-banks/" + bankCode + "/return-funds"))
+                .willReturn(WireMock.okJson("""
+                        {"compensationRef":"%s"}
+                        """.formatted(compRef))));
+    }
+
+    public static void stubFundingDeclined(String fundingRef) {
+        WIREMOCK.stubFor(WireMock.post(WireMock.urlEqualTo("/funding/collect/" + fundingRef))
+                .atPriority(1)
+                .willReturn(WireMock.status(402).withBody("{\"error\":\"CARD_DECLINED\"}")));
+    }
+
+    public static boolean allHealthy() {
+        return POSTGRES.isRunning() && KAFKA.isRunning() && REDIS.isRunning() && WIREMOCK.isRunning();
+    }
+}

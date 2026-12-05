@@ -1,0 +1,114 @@
+apply plugin: 'jacoco'
+
+description = 'Core Banking LEND - MVP Cucumber Acceptance Suite with Testcontainers (ELMS-47)'
+
+configurations.configureEach {
+    resolutionStrategy.force(
+            'io.cucumber:query:12.2.0',
+            'io.cucumber:messages:24.1.0',
+            'io.cucumber:gherkin:28.0.0',
+            'io.cucumber:ci-environment:10.0.1',
+            'io.cucumber:cucumber-expressions:17.1.0',
+            'io.cucumber:tag-expressions:6.1.0',
+            'io.cucumber:html-formatter:21.7.0',
+            'io.cucumber:junit-xml-formatter:0.5.0',
+            'io.cucumber:testng-xml-formatter:0.2.0',
+            'io.cucumber:datatable:7.20.1',
+            'io.cucumber:docstring:7.20.1'
+    )
+}
+
+dependencies {
+    implementation project(':loan-marketplace')
+    implementation project(':merchant-bnpl')
+
+    testImplementation 'io.cucumber:cucumber-java:7.20.1'
+    testImplementation 'io.cucumber:cucumber-spring:7.20.1'
+    testImplementation 'io.cucumber:cucumber-junit-platform-engine:7.20.1'
+    testImplementation 'io.cucumber:query:12.2.0'
+    testImplementation 'org.junit.platform:junit-platform-suite:1.11.4'
+
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:junit-jupiter:1.20.5'
+    testImplementation 'org.testcontainers:postgresql:1.20.5'
+    testImplementation 'org.testcontainers:kafka:1.20.5'
+    testImplementation 'org.wiremock:wiremock-standalone:3.9.1'
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.4.1'
+}
+
+bootJar {
+    enabled = false
+}
+
+jar {
+    enabled = true
+}
+
+tasks.named('processTestResources', Copy) {
+    from("${rootDir}/src/test/resources/features") {
+        into 'features'
+    }
+}
+
+test {
+    doFirst {
+        file("${rootDir}/target").mkdirs()
+        layout.buildDirectory.dir("reports/cucumber").get().asFile.mkdirs()
+    }
+    String tags = System.getProperty('cucumber.filter.tags')
+    if (tags != null && !tags.isBlank()) {
+        systemProperty 'cucumber.filter.tags', tags
+    }
+    systemProperty 'api.version', System.getProperty('api.version', '1.44')
+    environment 'DOCKER_API_VERSION', System.getenv('DOCKER_API_VERSION') ?: '1.44'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = false
+    }
+}
+
+jacoco {
+    toolVersion = '0.8.12'
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+    afterEvaluate {
+        classDirectories.setFrom(files(classDirectories.files.collect {
+            fileTree(dir: it, exclude: [
+                    '**/*Application*'
+            ])
+        }))
+    }
+}
+
+jacocoTestCoverageVerification {
+    dependsOn jacocoTestReport
+    afterEvaluate {
+        classDirectories.setFrom(files(classDirectories.files.collect {
+            fileTree(dir: it, exclude: [
+                    '**/*Application*'
+            ])
+        }))
+    }
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.85
+            }
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-Werror')
+}
+
+check.dependsOn jacocoTestCoverageVerification
