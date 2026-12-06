@@ -64,6 +64,8 @@ final File cucumberTargetDir = rootProject.layout.projectDirectory.dir('target')
 final File cucumberReportDir = layout.buildDirectory.dir('reports/cucumber').get().asFile
 
 test {
+    maxHeapSize = '768m'
+    jvmArgs '-XX:MaxMetaspaceSize=384m'
     doFirst(makeDirsAction(cucumberTargetDir, cucumberReportDir))
     String tags = providers.systemProperty('cucumber.filter.tags').orNull
     if (tags != null && !tags.isBlank()) {
