@@ -1,0 +1,3 @@
+0d336fe063fec2d96a4233011cf9b0469ea03de78ac33e796c911f9d589017ad  ui/tests/e2e/ln-j2-offer-journey.mjs
+c2ff42aef2a7d93bc77762dcf4ce6e1cb6b0de1587c0a15b01945465543b4125  docs/evidence/lend-proof/ln-j2-offer-fixtures.json
+7969126a53909d0c1d9637f707f78847dc28e93e85ebce1b743752a23145f0ed  src/test/resources/features/lend/02_instant_loan_to_wallet.feature

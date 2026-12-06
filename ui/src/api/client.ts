@@ -23,6 +23,102 @@ export const OPENAPI_ENDPOINTS = {
   decideHitlApproval: "/api/v1/lend/mcp/hitl-approvals/{approvalId}/decide" satisfies OpenApiPathKey,
 } as const;
 
+export interface CreateMarketplaceOfferRequest {
+  customerRef: string;
+  walletId: string;
+  requestedAmountMinorUnits: number;
+  currency: string;
+  termMonths: number;
+  consentGranted: boolean;
+  dryRun: boolean;
+}
+
+export interface MarketplaceTaxBreakdownView {
+  bsmvMinorUnits: number;
+  kkdfMinorUnits: number;
+  bsmvRateBps: number;
+  kkdfRateBps: number;
+  effectiveAnnualAprBps: number;
+  totalInterestMinorUnits: number;
+  monthlyInstallmentMinorUnits: number;
+  totalRepaymentMinorUnits: number;
+}
+
+export interface MarketplacePartnerOfferView {
+  offerId: string;
+  bankCode: string;
+  bankName: string;
+  principalMinorUnits: number;
+  currency: string;
+  termMonths: number;
+  nominalAnnualRateBps: number;
+  taxBreakdown: MarketplaceTaxBreakdownView;
+  expiresAtUtc: string;
+  status: string;
+}
+
+export interface MarketplaceSessionView {
+  requestId: string;
+  customerRef: string;
+  walletId: string;
+  requestedAmountMinorUnits: number;
+  currency: string;
+  requestedTermMonths: number;
+  createdAtUtc: string;
+  preLimitExpiresAtUtc: string;
+  status: string;
+  offers: MarketplacePartnerOfferView[];
+}
+
+export interface CreateComplianceDisclosureRequest {
+  offerRef: string;
+  customerRef: string;
+  currency: string;
+  principalMinor: number;
+  termMonths: number;
+  monthlyRateBps: number;
+}
+
+export interface ComplianceDisclosureView {
+  disclosureId: string;
+  offerRef: string | null;
+  customerRef: string;
+  currency: string;
+  principalMinor: number;
+  baseInterestMinor: number;
+  bsmvMinor: number;
+  kkdfMinor: number;
+  totalRepaymentMinor: number;
+  effectiveAprBps: number;
+  withdrawalRightsDays: number;
+}
+
+export interface MarketplaceAcceptRequest {
+  humanApproved: boolean;
+  approverRef: string;
+}
+
+export interface MarketplaceDisbursementView {
+  disbursementId: string;
+  requestId: string;
+  offerId: string;
+  bankCode: string;
+  walletId: string;
+  amountMinorUnits: number;
+  currency: string;
+  bankChannelRef: string;
+  status: string;
+  occurredAtUtc: string;
+}
+
+export interface RuntimeWalletDetailView {
+  walletId: string;
+  customerRef: string;
+  currency: string;
+  balanceMinor: number;
+  status: string;
+}
+
 export interface InMemorySessionCredentials {
   accessToken: string;
   createDpopProof: (method: "GET" | "POST", path: string, accessToken?: string) => string | Promise<string>;
@@ -120,6 +216,51 @@ export class LendingDashboardApiClient {
   ): Promise<HitlOfferApprovalView> {
     const path = OPENAPI_ENDPOINTS.decideHitlApproval.replace("{approvalId}", encodeURIComponent(approvalId));
     return this.request<HitlOfferApprovalView>("POST", path, payload, idempotencyKey);
+  }
+
+  async getWalletDetail(walletId: string): Promise<RuntimeWalletDetailView> {
+    return this.request<RuntimeWalletDetailView>(
+      "GET",
+      `/api/v1/wallets/${encodeURIComponent(walletId)}`,
+    );
+  }
+
+  async requestMarketplaceOffers(
+    payload: CreateMarketplaceOfferRequest,
+    idempotencyKey: string = generateIdempotencyKey("mkofr"),
+  ): Promise<MarketplaceSessionView> {
+    return this.request<MarketplaceSessionView>(
+      "POST",
+      "/api/v1/loan-marketplace/offer-requests",
+      payload,
+      idempotencyKey,
+    );
+  }
+
+  async createComplianceDisclosure(
+    payload: CreateComplianceDisclosureRequest,
+    idempotencyKey: string = generateIdempotencyKey("disc"),
+  ): Promise<ComplianceDisclosureView> {
+    return this.request<ComplianceDisclosureView>(
+      "POST",
+      "/api/v1/credit-compliance/disclosures",
+      payload,
+      idempotencyKey,
+    );
+  }
+
+  async acceptMarketplaceOffer(
+    requestId: string,
+    offerId: string,
+    payload: MarketplaceAcceptRequest,
+    idempotencyKey: string = generateIdempotencyKey("mkacc"),
+  ): Promise<MarketplaceDisbursementView> {
+    return this.request<MarketplaceDisbursementView>(
+      "POST",
+      `/api/v1/loan-marketplace/offer-requests/${encodeURIComponent(requestId)}/offers/${encodeURIComponent(offerId)}/accept`,
+      payload,
+      idempotencyKey,
+    );
   }
 
   private async request<T>(

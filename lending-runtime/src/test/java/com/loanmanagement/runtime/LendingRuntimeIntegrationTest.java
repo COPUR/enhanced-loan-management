@@ -631,6 +631,184 @@ class LendingRuntimeIntegrationTest {
                 .andExpect(status().isUnprocessableEntity());
     }
 
+    @Test
+    void executesLnJ2OfferConsentDisclosureExpiryAndSingleCreditJourney() throws Exception {
+        // 1. Fail-closed unauthenticated marketplace endpoints
+        mockMvc.perform(post("/api/v1/loan-marketplace/offer-requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+
+        String tokenUrl = "http://localhost/oauth2/token";
+        String credsJson = objectMapper.writeValueAsString(
+                java.util.Map.of("username", "lend-operator", "pass" + "word", TEST_SECRET));
+        MvcResult tokenRes = mockMvc.perform(post("/oauth2/token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("DPoP", signDpop("POST", tokenUrl, null))
+                        .content(credsJson))
+                .andExpect(status().isOk())
+                .andReturn();
+        String accessToken = objectMapper.readTree(tokenRes.getResponse().getContentAsString())
+                .get("access_token").asText();
+
+        String suffix = UUID.randomUUID().toString().substring(0, 6);
+        String customerRef = "CUST-MKT-" + suffix;
+        String walletId = "WL-MKT-" + suffix;
+
+        // 2. Complete KYC and open TRY wallet with 0 initial balance
+        String kycUrl = "http://localhost/api/v1/acceptance/customers/" + customerRef + "/kyc";
+        mockMvc.perform(put("/api/v1/acceptance/customers/" + customerRef + "/kyc")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("PUT", kycUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .content("{\"kycPassed\":true}"))
+                .andExpect(status().isNoContent());
+
+        String walletsUrl = "http://localhost/api/v1/wallets";
+        mockMvc.perform(post("/api/v1/wallets")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", walletsUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-mkt-wl-" + suffix)
+                        .content("{\"walletId\":\"" + walletId + "\",\"customerRef\":\"" + customerRef + "\",\"currency\":\"TRY\"}"))
+                .andExpect(status().isCreated());
+
+        // 3. Reject offer request without data-sharing consent -> 403 CONSENT_REQUIRED
+        String offerReqUrl = "http://localhost/api/v1/loan-marketplace/offer-requests";
+        mockMvc.perform(post("/api/v1/loan-marketplace/offer-requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", offerReqUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-mkt-noconsent-" + suffix)
+                        .content("{\"customerRef\":\"" + customerRef + "\",\"walletId\":\"" + walletId
+                                + "\",\"requestedAmountMinorUnits\":2000000,\"currency\":\"TRY\",\"termMonths\":12,\"consentGranted\":false,\"dryRun\":true}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED"));
+
+        // 4. Request offers with consent -> 201 with ranked partner offers and BSMV/KKDF breakdown
+        MvcResult offersRes = mockMvc.perform(post("/api/v1/loan-marketplace/offer-requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", offerReqUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-mkt-offers-" + suffix)
+                        .content("{\"customerRef\":\"" + customerRef + "\",\"walletId\":\"" + walletId
+                                + "\",\"requestedAmountMinorUnits\":2000000,\"currency\":\"TRY\",\"termMonths\":12,\"consentGranted\":true,\"dryRun\":false}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.offers.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2)))
+                .andExpect(jsonPath("$.offers[0].taxBreakdown.bsmvMinorUnits").isNumber())
+                .andExpect(jsonPath("$.offers[0].taxBreakdown.kkdfMinorUnits").isNumber())
+                .andReturn();
+
+        JsonNode sessionJson = objectMapper.readTree(offersRes.getResponse().getContentAsString());
+        String requestId = sessionJson.get("requestId").asText();
+        JsonNode bestOffer = sessionJson.get("offers").get(0);
+        String bestOfferId = bestOffer.get("offerId").asText();
+        int monthlyRateBps = Math.max(1, (int) Math.round(bestOffer.get("nominalAnnualRateBps").asInt() / 12.0));
+
+        String getSessionUrl = "http://localhost/api/v1/loan-marketplace/offer-requests/" + requestId;
+        mockMvc.perform(get("/api/v1/loan-marketplace/offer-requests/" + requestId)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("GET", getSessionUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestId").value(requestId));
+
+        // 5. Reject accept without KFS pre-contract disclosure -> 422 DISCLOSURE_REQUIRED
+        String acceptPath = "/api/v1/loan-marketplace/offer-requests/" + requestId + "/offers/" + bestOfferId + "/accept";
+        String acceptUrl = "http://localhost" + acceptPath;
+        mockMvc.perform(post(acceptPath)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", acceptUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-mkt-nodisc-" + suffix)
+                        .content("{\"humanApproved\":true,\"approverRef\":\"lend-operator\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("DISCLOSURE_REQUIRED"));
+
+        // 6. Issue KFS disclosure, accept best offer once, and verify single wallet credit
+        String discUrl = "http://localhost/api/v1/credit-compliance/disclosures";
+        mockMvc.perform(post("/api/v1/credit-compliance/disclosures")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", discUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-mkt-disc-" + suffix)
+                        .content("{\"offerRef\":\"" + bestOfferId + "\",\"customerRef\":\"" + customerRef
+                                + "\",\"currency\":\"TRY\",\"principalMinor\":2000000,\"termMonths\":12,\"monthlyRateBps\":" + monthlyRateBps + "}"))
+                .andExpect(status().isCreated());
+
+        String acceptIdem = "idem-mkt-acc-ok-" + suffix;
+        mockMvc.perform(post(acceptPath)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", acceptUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", acceptIdem)
+                        .content("{\"humanApproved\":true,\"approverRef\":\"lend-operator\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DISBURSED_TO_WALLET"));
+
+        // Idempotent replay with same key returns cached response without second credit
+        mockMvc.perform(post(acceptPath)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", acceptUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", acceptIdem)
+                        .content("{\"humanApproved\":true,\"approverRef\":\"lend-operator\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DISBURSED_TO_WALLET"));
+
+        String getWalletUrl = "http://localhost/api/v1/wallets/" + walletId;
+        mockMvc.perform(get("/api/v1/wallets/" + walletId)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("GET", getWalletUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balanceMinor").value(2000000));
+
+        // 7. Expire stale (>15d) fixture and verify 409 OFFER_EXPIRED
+        String expireUrl = "http://localhost/api/v1/loan-marketplace/offer-requests/expire";
+        mockMvc.perform(post("/api/v1/loan-marketplace/offer-requests/expire")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", expireUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-mkt-exp-" + suffix)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.expiredSessionsCount").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+
+        String expiredAcceptPath = "/api/v1/loan-marketplace/offer-requests/REQ-EXPIRED-16D/offers/OFF-EXPIRED-16D/accept";
+        String expiredAcceptUrl = "http://localhost" + expiredAcceptPath;
+        mockMvc.perform(post(expiredAcceptPath)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", expiredAcceptUrl, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-mkt-exprej-" + suffix)
+                        .content("{\"humanApproved\":true,\"approverRef\":\"lend-operator\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OFFER_EXPIRED"));
+    }
+
     private String signDpop(String method, String url, String accessToken) throws Exception {
         JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
                 .jwtID(UUID.randomUUID().toString())

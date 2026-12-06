@@ -147,5 +147,24 @@ class LoanMarketplaceDomainTest {
         disbursement.markCompensated("COMP-REF-99", NOW.plusSeconds(30));
         assertThat(disbursement.getStatus()).isEqualTo(DisbursementStatus.COMPENSATED_RETURNED_TO_LENDER);
         assertThat(disbursement.getCompensationRef()).isEqualTo("COMP-REF-99");
+
+        PartnerBankOffer rehydratedOffer = PartnerBankOffer.rehydrate(
+                accepted.getOfferId(), accepted.getBankCode(), accepted.getBankName(),
+                accepted.getPrincipalMinorUnits(), accepted.getCurrency(), accepted.getTermMonths(),
+                accepted.getNominalAnnualRateBps(), accepted.getTaxBreakdown(), accepted.getExpiresAt(),
+                OfferStatus.ACCEPTED);
+        LoanOfferSession rehydratedSession = LoanOfferSession.rehydrate(
+                session.getRequestId(), session.getCustomerRef(), session.getWalletId(),
+                session.getRequestedAmountMinorUnits(), session.getCurrency(), session.getRequestedTermMonths(),
+                session.getCreatedAt(), session.getPreLimitExpiresAt(), OfferRequestStatus.ACCEPTED,
+                List.of(rehydratedOffer));
+        LoanDisbursement rehydratedDisbursement = LoanDisbursement.rehydrate(
+                disbursement.getDisbursementId(), disbursement.getRequestId(), disbursement.getOfferId(),
+                disbursement.getBankCode(), disbursement.getWalletId(), disbursement.getAmountMinorUnits(),
+                disbursement.getCurrency(), disbursement.getBankChannelRef(), disbursement.getStatus(),
+                disbursement.getCompensationRef(), disbursement.getOccurredAt());
+        assertThat(rehydratedSession.getDomainEvents()).isEmpty();
+        assertThat(rehydratedSession.getOffers()).hasSize(1);
+        assertThat(rehydratedDisbursement.getCompensationRef()).isEqualTo("COMP-REF-99");
     }
 }

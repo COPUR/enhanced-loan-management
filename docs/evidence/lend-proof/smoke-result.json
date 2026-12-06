@@ -7,8 +7,8 @@
     "step3_ui_signin_dpop_kpis_hitl: PASS",
     "step4_api_wallet_loan_bsmv_kkdf: PASS"
   ],
-  "walletId": "WL-PROOF-2d73f4",
-  "loanId": "LN-PROOF-2d73f4",
+  "walletId": "WL-PROOF-c8e03d",
+  "loanId": "LN-PROOF-c8e03d",
   "finalWalletBalanceMinor": 1050000,
   "screenshot": "docs/evidence/lend-proof/lend-p0-ui-journey.png"
 }

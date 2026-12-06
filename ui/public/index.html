@@ -229,6 +229,41 @@
                 <button type="button" class="filter-chip" data-offer-filter="REJECTED">Rejected</button>
               </div>
             </div>
+            <div id="marketplace-offer-workbench" class="spotlight-card" aria-labelledby="mp-heading">
+              <div class="spotlight-header">
+                <div>
+                  <h3 id="mp-heading" class="card-title">Instant Loan Marketplace Comparison (LN-J2-OFFER)</h3>
+                  <p class="meta-text">Compare partner bank APR, BSMV, KKDF, and 15-day pre-limit offers with mandatory consent and KFS disclosure.</p>
+                </div>
+              </div>
+              <form id="marketplace-request-form" class="decision-form" novalidate>
+                <div class="field-group">
+                  <label for="mp-wallet-input" class="field-label">Target Wallet ID</label>
+                  <input id="mp-wallet-input" type="text" class="text-input" placeholder="w_912" autocomplete="off" />
+                </div>
+                <div class="field-group">
+                  <label for="mp-amount-input" class="field-label">Loan Amount (TRY)</label>
+                  <input id="mp-amount-input" type="number" class="text-input" min="100" step="100" value="20000" />
+                </div>
+                <div class="field-group">
+                  <label for="mp-term-input" class="field-label">Term (Months)</label>
+                  <input id="mp-term-input" type="number" class="text-input" min="1" max="36" value="12" />
+                </div>
+                <div class="checkbox-row">
+                  <input id="mp-consent-checkbox" type="checkbox" class="checkbox-input" />
+                  <label for="mp-consent-checkbox" class="checkbox-label">
+                    I grant explicit data-sharing consent to retrieve partner bank credit offers.
+                  </label>
+                </div>
+                <div id="mp-error-alert" class="alert-banner" role="alert" hidden></div>
+                <div class="spotlight-actions">
+                  <button id="mp-request-offers-btn" type="button" class="btn btn-primary">
+                    Request Marketplace Offers
+                  </button>
+                </div>
+              </form>
+              <div id="mp-offers-list" class="collection-container"></div>
+            </div>
             <div id="offers-collection" class="collection-container"></div>
           </section>
 

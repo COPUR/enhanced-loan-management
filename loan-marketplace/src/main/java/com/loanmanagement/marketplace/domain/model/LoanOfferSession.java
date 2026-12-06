@@ -36,6 +36,7 @@ public class LoanOfferSession {
             int requestedTermMonths,
             Instant createdAt,
             Instant preLimitExpiresAt,
+            OfferRequestStatus status,
             List<PartnerBankOffer> rankedOffers) {
         this.requestId = requestId;
         this.customerRef = customerRef;
@@ -46,7 +47,31 @@ public class LoanOfferSession {
         this.createdAt = createdAt;
         this.preLimitExpiresAt = preLimitExpiresAt;
         this.offers = new ArrayList<>(rankedOffers);
-        this.status = OfferRequestStatus.OPEN;
+        this.status = Objects.requireNonNull(status, "status must not be null");
+    }
+
+    public static LoanOfferSession rehydrate(
+            LoanRequestId requestId,
+            String customerRef,
+            String walletId,
+            long requestedAmountMinorUnits,
+            String currency,
+            int requestedTermMonths,
+            Instant createdAt,
+            Instant preLimitExpiresAt,
+            OfferRequestStatus status,
+            List<PartnerBankOffer> offers) {
+        return new LoanOfferSession(
+                Objects.requireNonNull(requestId, "requestId must not be null"),
+                Objects.requireNonNull(customerRef, "customerRef must not be null"),
+                Objects.requireNonNull(walletId, "walletId must not be null"),
+                requestedAmountMinorUnits,
+                Objects.requireNonNull(currency, "currency must not be null"),
+                requestedTermMonths,
+                Objects.requireNonNull(createdAt, "createdAt must not be null"),
+                Objects.requireNonNull(preLimitExpiresAt, "preLimitExpiresAt must not be null"),
+                Objects.requireNonNull(status, "status must not be null"),
+                Objects.requireNonNull(offers, "offers must not be null"));
     }
 
     public static LoanOfferSession create(
@@ -89,6 +114,7 @@ public class LoanOfferSession {
                 requestedTermMonths,
                 now,
                 expiresAt,
+                OfferRequestStatus.OPEN,
                 ranked);
 
         for (PartnerBankOffer offer : ranked) {

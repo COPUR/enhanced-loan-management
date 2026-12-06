@@ -1,0 +1,20 @@
+
+> elms-40-lending-dashboard-ui@1.0.0 test:e2e:ln-j2-offer
+> node tests/e2e/ln-j2-offer-journey.mjs
+
+{
+  "journey": "LN-J2-OFFER",
+  "baseUrl": "http://localhost:18300",
+  "status": "PASS",
+  "steps": [
+    "step1_unauth_401: PASS",
+    "step3_no_consent_refused_403: PASS",
+    "step4_missing_disclosure_refused_422: PASS",
+    "step5_ui_consent_disclosure_accept_best_offer: PASS",
+    "step5b_wallet_credited_once: PASS",
+    "step6_expired_offer_refused_409: PASS"
+  ],
+  "walletId": "WL-LNJ2-597ab5",
+  "finalWalletBalanceMinor": 2000000,
+  "screenshot": "docs/evidence/lend-proof/ln-j2-offer-ui-journey.png"
+}

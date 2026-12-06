@@ -8,11 +8,13 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.loanmanagement.marketplace.application.command.AcceptOfferCommand;
 import com.loanmanagement.marketplace.application.command.CreateOfferRequestCommand;
 import com.loanmanagement.marketplace.application.exception.ConsentRequiredException;
+import com.loanmanagement.marketplace.application.exception.DisclosureRequiredException;
 import com.loanmanagement.marketplace.application.exception.HumanApprovalRequiredException;
 import com.loanmanagement.marketplace.application.exception.OfferExpiredException;
 import com.loanmanagement.marketplace.application.exception.OfferNotFoundException;
 import com.loanmanagement.marketplace.application.exception.OfferSessionNotFoundException;
 import com.loanmanagement.marketplace.application.exception.WalletDisbursementCompensationException;
+import com.loanmanagement.marketplace.application.port.MarketplaceDisclosurePort;
 import com.loanmanagement.marketplace.application.port.MarketplaceIdempotencyPort;
 import com.loanmanagement.marketplace.application.port.MarketplaceMandatePort;
 import com.loanmanagement.marketplace.application.port.MarketplaceOutboxMessage;
@@ -44,7 +46,9 @@ import com.loanmanagement.marketplace.domain.port.OfferSessionRepository;
 import com.loanmanagement.marketplace.domain.port.PartnerBankAdapterPort;
 import com.loanmanagement.marketplace.domain.port.PartnerBankApprovalResult;
 import com.loanmanagement.marketplace.domain.port.PartnerBankQuote;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -90,8 +94,33 @@ public class LoanMarketplaceService {
     private final MarketplaceMandatePort mandatePort;
     private final Clock clock;
     private final int preLimitValidityDays;
+    private final MarketplaceDisclosurePort disclosurePort;
 
     @Autowired
+    public LoanMarketplaceService(
+            List<PartnerBankAdapterPort> partnerBankAdapters,
+            OfferSessionRepository offerSessionRepository,
+            DisbursementRepository disbursementRepository,
+            FamilyWalletCreditPort familyWalletCreditPort,
+            MarketplaceOutboxPort outboxPort,
+            MarketplaceIdempotencyPort idempotencyPort,
+            MarketplaceMandatePort mandatePort,
+            ObjectProvider<MarketplaceDisclosurePort> disclosurePortProvider,
+            ObjectProvider<Clock> clockProvider,
+            @Value("${lend.marketplace.pre-limit-validity-days:15}") int preLimitValidityDays) {
+        this(
+                partnerBankAdapters,
+                offerSessionRepository,
+                disbursementRepository,
+                familyWalletCreditPort,
+                outboxPort,
+                idempotencyPort,
+                mandatePort,
+                clockProvider.getIfAvailable(Clock::systemUTC),
+                preLimitValidityDays,
+                disclosurePortProvider.getIfAvailable(() -> (reqId, offId, cust, ccy, prin, term, rate) -> {}));
+    }
+
     public LoanMarketplaceService(
             List<PartnerBankAdapterPort> partnerBankAdapters,
             OfferSessionRepository offerSessionRepository,
@@ -109,7 +138,8 @@ public class LoanMarketplaceService {
                 idempotencyPort,
                 mandatePort,
                 Clock.systemUTC(),
-                15);
+                15,
+                (reqId, offId, cust, ccy, prin, term, rate) -> {});
     }
 
     public LoanMarketplaceService(
@@ -122,6 +152,30 @@ public class LoanMarketplaceService {
             MarketplaceMandatePort mandatePort,
             Clock clock,
             int preLimitValidityDays) {
+        this(
+                partnerBankAdapters,
+                offerSessionRepository,
+                disbursementRepository,
+                familyWalletCreditPort,
+                outboxPort,
+                idempotencyPort,
+                mandatePort,
+                clock,
+                preLimitValidityDays,
+                (reqId, offId, cust, ccy, prin, term, rate) -> {});
+    }
+
+    public LoanMarketplaceService(
+            List<PartnerBankAdapterPort> partnerBankAdapters,
+            OfferSessionRepository offerSessionRepository,
+            DisbursementRepository disbursementRepository,
+            FamilyWalletCreditPort familyWalletCreditPort,
+            MarketplaceOutboxPort outboxPort,
+            MarketplaceIdempotencyPort idempotencyPort,
+            MarketplaceMandatePort mandatePort,
+            Clock clock,
+            int preLimitValidityDays,
+            MarketplaceDisclosurePort disclosurePort) {
         Objects.requireNonNull(partnerBankAdapters, "partnerBankAdapters must not be null");
         this.partnerBanks = partnerBankAdapters.stream()
                 .collect(Collectors.toUnmodifiableMap(PartnerBankAdapterPort::bankCode, Function.identity()));
@@ -133,6 +187,7 @@ public class LoanMarketplaceService {
         this.mandatePort = Objects.requireNonNull(mandatePort);
         this.clock = Objects.requireNonNull(clock);
         this.preLimitValidityDays = preLimitValidityDays;
+        this.disclosurePort = Objects.requireNonNull(disclosurePort, "disclosurePort must not be null");
     }
 
     public OfferMarketplaceSessionView requestOffers(
@@ -310,6 +365,15 @@ public class LoanMarketplaceService {
         if (session.getStatus() != OfferRequestStatus.OPEN || candidateOffer.getStatus() != OfferStatus.ACTIVE) {
             throw new IllegalStateException("Offer is not eligible for acceptance: " + offerId);
         }
+
+        disclosurePort.verifyDisclosurePresent(
+                requestId,
+                offerId,
+                session.getCustomerRef(),
+                candidateOffer.getCurrency(),
+                candidateOffer.getPrincipalMinorUnits(),
+                candidateOffer.getTermMonths(),
+                candidateOffer.getNominalAnnualRateBps());
 
         mandatePort.verifyAllowed(mandateId, "ACCEPT_AND_DISBURSE", candidateOffer.getPrincipalMinorUnits());
 
@@ -586,18 +650,18 @@ public class LoanMarketplaceService {
         }
     }
 
-    private record AcceptReplayOutcome(
+    public record AcceptReplayOutcome(
             boolean compensated,
             DisbursementView disbursementView,
             String disbursementId,
             String compensationRef,
             String failureMessage
     ) {
-        static AcceptReplayOutcome succeeded(DisbursementView view) {
+        public static AcceptReplayOutcome succeeded(DisbursementView view) {
             return new AcceptReplayOutcome(false, view, view.disbursementId(), null, null);
         }
 
-        static AcceptReplayOutcome compensated(String disbursementId, String compensationRef, String failureMessage) {
+        public static AcceptReplayOutcome compensated(String disbursementId, String compensationRef, String failureMessage) {
             return new AcceptReplayOutcome(true, null, disbursementId, compensationRef, failureMessage);
         }
     }

@@ -80,6 +80,18 @@ export class LendingDashboardApiClient {
         const path = OPENAPI_ENDPOINTS.decideHitlApproval.replace("{approvalId}", encodeURIComponent(approvalId));
         return this.request("POST", path, payload, idempotencyKey);
     }
+    async getWalletDetail(walletId) {
+        return this.request("GET", `/api/v1/wallets/${encodeURIComponent(walletId)}`);
+    }
+    async requestMarketplaceOffers(payload, idempotencyKey = generateIdempotencyKey("mkofr")) {
+        return this.request("POST", "/api/v1/loan-marketplace/offer-requests", payload, idempotencyKey);
+    }
+    async createComplianceDisclosure(payload, idempotencyKey = generateIdempotencyKey("disc")) {
+        return this.request("POST", "/api/v1/credit-compliance/disclosures", payload, idempotencyKey);
+    }
+    async acceptMarketplaceOffer(requestId, offerId, payload, idempotencyKey = generateIdempotencyKey("mkacc")) {
+        return this.request("POST", `/api/v1/loan-marketplace/offer-requests/${encodeURIComponent(requestId)}/offers/${encodeURIComponent(offerId)}/accept`, payload, idempotencyKey);
+    }
     async request(method, pathWithQuery, body, idempotencyKey) {
         const pathOnly = pathWithQuery.split("?")[0] ?? pathWithQuery;
         const interactionId = generateInteractionId();
