@@ -1,0 +1,33 @@
+{
+  "journeyId": "LN-J2-OFFER",
+  "principalMinorUnits": 2000000,
+  "principalMajor": 20000,
+  "currency": "TRY",
+  "termMonths": 12,
+  "monthlyRateBps": 349,
+  "confirmationPhrase": "ACCEPT OFFER",
+  "preLimitValidityDays": 15,
+  "expiredFixture": {
+    "requestId": "REQ-EXPIRED-16D",
+    "offerId": "OFF-EXPIRED-16D",
+    "ageDays": 16
+  },
+  "uiSelectors": {
+    "signinPanel": "#operator-signin-panel",
+    "signinUser": "#signin-username",
+    "signinSecret": "#signin-password",
+    "signinBtn": "#signin-submit-btn",
+    "offersNav": ".nav-item[data-nav=\"offers\"]",
+    "walletInput": "#mp-wallet-input",
+    "amountInput": "#mp-amount-input",
+    "termInput": "#mp-term-input",
+    "consentCheckbox": "#mp-consent-checkbox",
+    "requestOffersBtn": "#mp-request-offers-btn",
+    "offersList": "#mp-offers-list",
+    "bestOfferAcceptBtn": ".mp-accept-offer-btn[data-best=\"true\"]",
+    "drawerBackdrop": "#hitl-drawer-backdrop",
+    "kfsCheckbox": "#kfs-checkbox",
+    "phraseInput": "#confirmation-phrase-input",
+    "approveBtn": "#drawer-approve-btn"
+  }
+}

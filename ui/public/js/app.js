@@ -12,6 +12,8 @@ const state = {
     loans: [],
     offers: [],
     activeOfferId: null,
+    marketplaceSession: null,
+    activeMarketplaceSelection: null,
     lastTriggerElement: null,
 };
 function base64UrlEncode(bytes) {
@@ -436,10 +438,217 @@ function closeHitlDrawer() {
         backdrop.hidden = true;
     }
     state.activeOfferId = null;
+    state.activeMarketplaceSelection = null;
     state.lastTriggerElement?.focus();
     state.lastTriggerElement = null;
 }
+function formatMinorAmount(minorUnits, currency) {
+    const major = (minorUnits / 100).toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+    return `${currency} ${major}`;
+}
+function renderMarketplaceOffers() {
+    const listEl = document.getElementById("mp-offers-list");
+    if (!listEl)
+        return;
+    const session = state.marketplaceSession;
+    if (!session || session.offers.length === 0) {
+        listEl.replaceChildren(el("div", { className: "empty-state" }, "Enter a wallet ID, loan amount, term, and consent above to compare live partner bank offers."));
+        return;
+    }
+    const cards = session.offers.map((offer, idx) => {
+        const isBest = idx === 0;
+        const tax = offer.taxBreakdown;
+        const aprPct = (tax.effectiveAnnualAprBps / 100).toFixed(2);
+        const acceptBtn = el("button", {
+            type: "button",
+            className: isBest ? "btn btn-primary mp-accept-offer-btn" : "btn btn-secondary mp-accept-offer-btn",
+            "data-offer-id": offer.offerId,
+            "data-best": String(isBest),
+        }, offer.status === "ACCEPTED" ? "Accepted" : "Review Disclosure & Accept");
+        if (offer.status !== "ACTIVE" || session.status !== "OPEN") {
+            acceptBtn.disabled = true;
+        }
+        else {
+            acceptBtn.addEventListener("click", () => {
+                openMarketplaceDrawer(session, offer, acceptBtn);
+            });
+        }
+        return el("article", { className: "kpi-card", "data-mp-offer-id": offer.offerId }, el("div", { className: "kpi-card-header" }, el("div", { className: "kpi-title-wrap" }, el("span", { className: "kpi-id" }, `${offer.bankCode} · ${offer.offerId}`), el("h4", { className: "kpi-name" }, offer.bankName)), isBest ? buildStatusBadge("OK", "Best Offer") : buildStatusBadge("WARN", offer.status)), el("div", { className: "kpi-value tabular-nums" }, `APR ${aprPct}%`), el("div", { className: "kpi-delta-row" }, el("span", { className: "kpi-delta-text tabular-nums" }, `BSMV ${formatMinorAmount(tax.bsmvMinorUnits, offer.currency)} · KKDF ${formatMinorAmount(tax.kkdfMinorUnits, offer.currency)}`)), el("div", { className: "kpi-footer" }, el("span", { className: "tabular-nums" }, `Monthly ${formatMinorAmount(tax.monthlyInstallmentMinorUnits, offer.currency)} · Total ${formatMinorAmount(tax.totalRepaymentMinorUnits, offer.currency)}`), acceptBtn));
+    });
+    listEl.replaceChildren(...cards);
+}
+function openMarketplaceDrawer(session, offer, triggerElement) {
+    state.activeOfferId = null;
+    state.activeMarketplaceSelection = {
+        requestId: session.requestId,
+        customerRef: session.customerRef,
+        offer,
+    };
+    state.lastTriggerElement = triggerElement;
+    const titleEl = document.getElementById("drawer-title");
+    const subtitleEl = document.getElementById("drawer-subtitle");
+    if (titleEl)
+        titleEl.textContent = `${offer.bankName} — Pre-Contract KFS Disclosure`;
+    if (subtitleEl)
+        subtitleEl.textContent = `Request ${session.requestId} · Offer ${offer.offerId}`;
+    const tax = offer.taxBreakdown;
+    const aprPct = (tax.effectiveAnnualAprBps / 100).toFixed(2);
+    const summaryEl = document.getElementById("drawer-offer-summary");
+    if (summaryEl) {
+        const addDetail = (label, value) => [
+            el("dt", undefined, label),
+            el("dd", { className: "tabular-nums" }, value),
+        ];
+        summaryEl.replaceChildren(...addDetail("Bank / Offer", `${offer.bankName} (${offer.offerId})`), ...addDetail("Principal", formatMinorAmount(offer.principalMinorUnits, offer.currency)), ...addDetail("Effective APR", `${aprPct}%`), ...addDetail("BSMV Tax", formatMinorAmount(tax.bsmvMinorUnits, offer.currency)), ...addDetail("KKDF Levy", formatMinorAmount(tax.kkdfMinorUnits, offer.currency)), ...addDetail("Monthly Instalment", formatMinorAmount(tax.monthlyInstallmentMinorUnits, offer.currency)), ...addDetail("Total Repayable", formatMinorAmount(tax.totalRepaymentMinorUnits, offer.currency)));
+    }
+    const scheduleEl = document.getElementById("drawer-schedule-list");
+    if (scheduleEl) {
+        const items = [];
+        for (let m = 1; m <= offer.termMonths; m += 1) {
+            items.push(el("li", { className: "schedule-item tabular-nums" }, `Instalment #${m}/${offer.termMonths}: ${formatMinorAmount(tax.monthlyInstallmentMinorUnits, offer.currency)}`));
+        }
+        scheduleEl.replaceChildren(...items);
+    }
+    const kfsCheckbox = document.getElementById("kfs-checkbox");
+    const reviewerInput = document.getElementById("reviewer-id-input");
+    const phraseInput = document.getElementById("confirmation-phrase-input");
+    const errorEl = document.getElementById("drawer-error-alert");
+    if (kfsCheckbox)
+        kfsCheckbox.checked = false;
+    if (reviewerInput)
+        reviewerInput.value = activeSessionSubject;
+    if (phraseInput)
+        phraseInput.value = "";
+    if (errorEl) {
+        errorEl.hidden = true;
+        errorEl.textContent = "";
+    }
+    const backdrop = document.getElementById("hitl-drawer-backdrop");
+    if (backdrop) {
+        backdrop.hidden = false;
+    }
+    kfsCheckbox?.focus();
+}
+async function handleMarketplaceOfferRequest() {
+    const walletInput = document.getElementById("mp-wallet-input");
+    const amountInput = document.getElementById("mp-amount-input");
+    const termInput = document.getElementById("mp-term-input");
+    const consentCheckbox = document.getElementById("mp-consent-checkbox");
+    const errorEl = document.getElementById("mp-error-alert");
+    if (errorEl) {
+        errorEl.hidden = true;
+        errorEl.textContent = "";
+    }
+    const walletId = walletInput?.value.trim() ?? "";
+    const amountMajor = Number(amountInput?.value ?? "0");
+    const termMonths = Number.parseInt(termInput?.value ?? "12", 10);
+    const consentGranted = Boolean(consentCheckbox?.checked);
+    if (!walletId || !Number.isFinite(amountMajor) || amountMajor <= 0 || !Number.isFinite(termMonths) || termMonths < 1) {
+        if (errorEl) {
+            errorEl.textContent = "Please enter a valid wallet ID, positive loan amount, and term in months.";
+            errorEl.hidden = false;
+        }
+        return;
+    }
+    try {
+        let customerRef = state.wallets.find((w) => w.walletId === walletId)?.customerRef ?? "";
+        let currency = state.wallets.find((w) => w.walletId === walletId)?.currency ?? "TRY";
+        if (!customerRef) {
+            const walletDetail = await apiClient.getWalletDetail(walletId);
+            customerRef = walletDetail.customerRef;
+            currency = walletDetail.currency || "TRY";
+        }
+        const requestedAmountMinorUnits = Math.round(amountMajor * 100);
+        const session = await apiClient.requestMarketplaceOffers({
+            customerRef,
+            walletId,
+            requestedAmountMinorUnits,
+            currency,
+            termMonths,
+            consentGranted,
+            dryRun: false,
+        });
+        state.marketplaceSession = session;
+        renderMarketplaceOffers();
+        announce(`Loaded ${session.offers.length} partner bank loan offers for wallet ${walletId}.`);
+    }
+    catch (err) {
+        if (errorEl) {
+            errorEl.textContent =
+                err instanceof LendingApiError
+                    ? `${err.code}: ${err.detail}`
+                    : err instanceof Error
+                        ? err.message
+                        : "Unable to retrieve loan offers.";
+            errorEl.hidden = false;
+        }
+    }
+}
 async function submitHitlDecision(decision) {
+    if (state.activeMarketplaceSelection && !state.activeOfferId) {
+        const sel = state.activeMarketplaceSelection;
+        if (decision === "REJECT") {
+            closeHitlDrawer();
+            announce(`Declined partner bank offer ${sel.offer.offerId}.`);
+            return;
+        }
+        const kfsCheckbox = document.getElementById("kfs-checkbox");
+        const phraseInput = document.getElementById("confirmation-phrase-input");
+        const errorEl = document.getElementById("drawer-error-alert");
+        const phrase = phraseInput?.value.trim() ?? "";
+        if (!kfsCheckbox?.checked || phrase !== "ACCEPT OFFER") {
+            if (errorEl) {
+                errorEl.textContent = "Check KFS disclosure confirmation and enter ACCEPT OFFER to disburse.";
+                errorEl.hidden = false;
+            }
+            return;
+        }
+        try {
+            if (errorEl) {
+                errorEl.hidden = true;
+                errorEl.textContent = "";
+            }
+            const monthlyRateBps = Math.max(1, Math.round(sel.offer.nominalAnnualRateBps / 12));
+            await apiClient.createComplianceDisclosure({
+                offerRef: sel.offer.offerId,
+                customerRef: sel.customerRef,
+                currency: sel.offer.currency,
+                principalMinor: sel.offer.principalMinorUnits,
+                termMonths: sel.offer.termMonths,
+                monthlyRateBps,
+            });
+            const disbursed = await apiClient.acceptMarketplaceOffer(sel.requestId, sel.offer.offerId, {
+                humanApproved: true,
+                approverRef: activeSessionSubject,
+            });
+            if (state.marketplaceSession) {
+                state.marketplaceSession = {
+                    ...state.marketplaceSession,
+                    status: "ACCEPTED",
+                    offers: state.marketplaceSession.offers.map((o) => o.offerId === sel.offer.offerId ? { ...o, status: "ACCEPTED" } : o),
+                };
+            }
+            closeHitlDrawer();
+            renderMarketplaceOffers();
+            await loadAllData();
+            announce(`Disbursed ${formatMinorAmount(disbursed.amountMinorUnits, disbursed.currency)} to wallet ${disbursed.walletId}.`);
+        }
+        catch (err) {
+            if (errorEl) {
+                errorEl.textContent =
+                    err instanceof LendingApiError
+                        ? `${err.code}: ${err.detail}`
+                        : err instanceof Error
+                            ? err.message
+                            : "Marketplace offer acceptance failed.";
+                errorEl.hidden = false;
+            }
+        }
+        return;
+    }
     if (!state.activeOfferId)
         return;
     const kfsCheckbox = document.getElementById("kfs-checkbox");
@@ -547,6 +756,7 @@ async function loadAllData() {
         renderSpotlight();
         renderKpis();
         renderOffers();
+        renderMarketplaceOffers();
         renderWallets();
         renderLoans();
         updateVisibleSections();
@@ -637,6 +847,9 @@ function bindEvents() {
             renderLoans();
         });
     });
+    document.getElementById("mp-request-offers-btn")?.addEventListener("click", () => {
+        void handleMarketplaceOfferRequest();
+    });
     document.getElementById("drawer-close-btn")?.addEventListener("click", closeHitlDrawer);
     document.getElementById("drawer-approve-btn")?.addEventListener("click", () => {
         void submitHitlDecision("APPROVE");
@@ -650,7 +863,7 @@ function bindEvents() {
         }
     });
     document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && state.activeOfferId) {
+        if (event.key === "Escape" && (state.activeOfferId || state.activeMarketplaceSelection)) {
             closeHitlDrawer();
         }
     });

@@ -1,6 +1,7 @@
 package com.loanmanagement.runtime;
 
 import com.loanmanagement.bnpl.infrastructure.security.BnplSecurityConfig;
+import com.loanmanagement.marketplace.infrastructure.adapter.in.web.security.LoanMarketplaceSecurityConfig;
 import com.loanmanagement.runtime.config.LendingRuntimeProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -13,11 +14,12 @@ import org.springframework.context.annotation.FilterType;
         basePackages = {
                 "com.loanmanagement.runtime",
                 "com.loanmanagement.dashboard",
-                "com.loanmanagement.bnpl"
+                "com.loanmanagement.bnpl",
+                "com.loanmanagement.marketplace"
         },
         excludeFilters = @ComponentScan.Filter(
                 type = FilterType.ASSIGNABLE_TYPE,
-                classes = BnplSecurityConfig.class
+                classes = {BnplSecurityConfig.class, LoanMarketplaceSecurityConfig.class}
         )
 )
 @EnableConfigurationProperties(LendingRuntimeProperties.class)

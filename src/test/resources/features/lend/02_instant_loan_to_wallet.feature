@@ -1,9 +1,9 @@
-# Repo: COPUR/enhanced-loan-management (merged ELMS-31 #3 @91bbf5bc)
+# Repo: COPUR/enhanced-loan-management (MVP-1 merged PR #9 @a6efd87a; ELMS-31 #3 @91bbf5bc)
 #   api/openapi/loan-marketplace-v1.yaml: POST /api/v1/loan-marketplace/offer-requests, GET .../{requestId},
 #   POST .../offer-requests/expire, POST .../{requestId}/offers/{offerId}/accept
 #   api/asyncapi/loan-marketplace-v1.yaml: evt.ln.offer.received.v1, evt.ln.offer.expired.v1, evt.ln.loan.disbursed.v1,
 #   evt.wallet.credited.v1, wallet.credit.failed.v1, evt.ln.loan.disbursement-compensated.v1
-# Kaneo: ELMS-36, ELMS-31 (done)
+# Kaneo: ELMS-36, ELMS-31 (done), ELMS-48 (MVP-2 LN-J2-OFFER)
 # Steps v1.1 (STEP-CHANGES-v1.1.md)
 @mvp @lend @LN-J2 @UC-LN-05 @UC-LN-06
 Feature: Instant cash loan from partner banks credited to the wallet
@@ -45,3 +45,11 @@ Feature: Instant cash loan from partner banks credited to the wallet
     When shopper "s-1" requests loan offers for 20000.00 TRY over 12 months without data-sharing consent
     Then the request is forbidden
     And no event "evt.ln.offer.received.v1" is emitted
+
+  @mvp2 @LN-J2-OFFER @p0 @e2e @mvp-v0.2
+  Scenario: Consented disclosed best loan offer credits wallet once while expired or unconsented requests are refused
+    Given shopper "s-1" has active data-sharing consent and an APR, BSMV, and KKDF disclosure on record
+    When shopper "s-1" requests loan offers for 20000.00 TRY over 12 months and accepts the best offer
+    Then wallet "WL-1" is credited once for the accepted loan amount
+    And an offer older than 15 days is refused when acceptance is attempted
+    And a loan offer request without data-sharing consent is refused

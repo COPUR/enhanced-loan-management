@@ -58,6 +58,8 @@ lend:
     token-ttl-seconds: ${TOKEN_TTL_SECONDS:600}
     kafka-topic: ${LEND_KAFKA_TOPIC:lend.events.v1}
     dry-run: ${LEND_DRY_RUN:true}
+  marketplace:
+    pre-limit-validity-days: ${LEND_MARKETPLACE_PRELIMIT_DAYS:15}
 
 logging:
   level:

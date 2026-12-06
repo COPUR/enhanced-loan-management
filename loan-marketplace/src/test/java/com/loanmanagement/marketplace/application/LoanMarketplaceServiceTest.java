@@ -3,6 +3,7 @@ package com.loanmanagement.marketplace.application;
 import com.loanmanagement.marketplace.application.command.AcceptOfferCommand;
 import com.loanmanagement.marketplace.application.command.CreateOfferRequestCommand;
 import com.loanmanagement.marketplace.application.exception.ConsentRequiredException;
+import com.loanmanagement.marketplace.application.exception.DisclosureRequiredException;
 import com.loanmanagement.marketplace.application.exception.HumanApprovalRequiredException;
 import com.loanmanagement.marketplace.application.exception.IdempotencyConflictException;
 import com.loanmanagement.marketplace.application.exception.MandateViolationException;
@@ -10,6 +11,7 @@ import com.loanmanagement.marketplace.application.exception.OfferExpiredExceptio
 import com.loanmanagement.marketplace.application.exception.OfferNotFoundException;
 import com.loanmanagement.marketplace.application.exception.OfferSessionNotFoundException;
 import com.loanmanagement.marketplace.application.exception.WalletDisbursementCompensationException;
+import com.loanmanagement.marketplace.application.port.MarketplaceDisclosurePort;
 import com.loanmanagement.marketplace.application.port.MarketplaceIdempotencyPort;
 import com.loanmanagement.marketplace.application.port.MarketplaceMandatePort;
 import com.loanmanagement.marketplace.application.port.MarketplaceOutboxMessage;
@@ -29,7 +31,9 @@ import com.loanmanagement.marketplace.domain.port.OfferSessionRepository;
 import com.loanmanagement.marketplace.domain.port.PartnerBankAdapterPort;
 import com.loanmanagement.marketplace.domain.port.PartnerBankApprovalResult;
 import com.loanmanagement.marketplace.domain.port.PartnerBankQuote;
+import com.loanmanagement.marketplace.infrastructure.adapter.in.web.LoanMarketplaceProblemAdvice;
 import com.loanmanagement.marketplace.infrastructure.adapter.persistence.InMemoryMarketplaceMandatePolicy;
+import com.loanmanagement.marketplace.infrastructure.adapter.persistence.NoopMarketplaceDisclosureAdapter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -648,5 +652,49 @@ class LoanMarketplaceServiceTest {
             }
             creditedWalletIds.add(walletId);
         }
+    }
+
+    @Test
+    void enforcesDisclosurePortAndMapsDisclosureRequiredTo422() {
+        MarketplaceDisclosurePort rejectingPort = (reqId, offId, cust, ccy, prin, term, rate) -> {
+            throw new DisclosureRequiredException("Pre-contract KFS disclosure required");
+        };
+        LoanMarketplaceService gatedService = new LoanMarketplaceService(
+                List.of(stubBank(BankCode.GARANTI, "Garanti BBVA", 3_600, false)),
+                offerRepo,
+                disbRepo,
+                walletPort,
+                outbox,
+                idempotency,
+                mandatePort,
+                mutableClock,
+                15,
+                rejectingPort);
+
+        OfferMarketplaceSessionView session = gatedService.requestOffers(
+                new CreateOfferRequestCommand("CUST-DISC-1", "WAL-DISC-1", 1_000_000L, "TRY", 12, true, false),
+                "idem-disc-req-0001",
+                TRACEPARENT,
+                "MND-DISC-1");
+        String bestOfferId = session.offers().getFirst().offerId();
+
+        assertThatThrownBy(() -> gatedService.acceptOfferAndDisburse(
+                session.requestId(),
+                bestOfferId,
+                new AcceptOfferCommand(true, "human-disc"),
+                "idem-disc-acc-0001",
+                TRACEPARENT,
+                "MND-DISC-1"))
+                .isInstanceOf(DisclosureRequiredException.class)
+                .hasMessageContaining("disclosure");
+        assertThat(mandatePort.currentDailySpend("MND-DISC-1")).isZero();
+        assertThat(walletPort.creditedWalletIds).isEmpty();
+
+        new NoopMarketplaceDisclosureAdapter().verifyDisclosurePresent(
+                session.requestId(), bestOfferId, "CUST-DISC-1", "TRY", 1_000_000L, 12, 3_600);
+        var problem = new LoanMarketplaceProblemAdvice()
+                .handleDisclosureRequired(new DisclosureRequiredException("KFS required"));
+        assertThat(problem.getStatusCode().value()).isEqualTo(422);
+        assertThat(problem.getBody().getProperties()).containsEntry("code", "DISCLOSURE_REQUIRED");
     }
 }

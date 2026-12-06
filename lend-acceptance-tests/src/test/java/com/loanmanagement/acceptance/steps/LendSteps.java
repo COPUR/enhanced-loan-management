@@ -70,11 +70,25 @@ public class LendSteps {
 
     private boolean actedInScenario = false;
     private boolean balanceSeededInScenario = false;
+    private String lastScenarioShopper = "s-1";
+    private String lastScenarioWalletId = "WL-1";
+    private long lastAcceptedLoanMinor = 0L;
+    private long walletBalanceBeforeAcceptMinor = 0L;
+    private String lastAcceptPath;
+    private String lastAcceptBody;
+    private String lastAcceptIdemKey;
 
     @io.cucumber.java.Before
     public void resetActFlag() {
         actedInScenario = false;
         balanceSeededInScenario = false;
+        lastScenarioShopper = "s-1";
+        lastScenarioWalletId = "WL-1";
+        lastAcceptedLoanMinor = 0L;
+        walletBalanceBeforeAcceptMinor = 0L;
+        lastAcceptPath = null;
+        lastAcceptBody = null;
+        lastAcceptIdemKey = null;
     }
 
     @When("shopper {string} {opens} wallet {string}")
@@ -97,6 +111,8 @@ public class LendSteps {
     @Given("shopper {string} owns wallet {string}")
     @Given("shopper {quoted} owns active wallet {quoted}")
     public void shopperOwnsActiveWallet(String shopper, String walletId) throws Exception {
+        lastScenarioShopper = shopper;
+        lastScenarioWalletId = walletId;
         ensureCustomerKyc(shopper, true);
         ensureWalletOpened(shopper, walletId, "TRY");
         kafkaEventProbe.resetCursorToEnd();
@@ -326,6 +342,101 @@ public class LendSteps {
     @When("shopper {string} {accepts} the offer from {string}")
     public void shopperAcceptsOfferFromBankV11(String shopper, String verb, String bankAlias) throws Exception {
         shopperAcceptsOfferFromBank(shopper, bankAlias);
+    }
+
+    @Given("shopper {string} has active data-sharing consent and an APR, BSMV, and KKDF disclosure on record")
+    public void shopperHasConsentAndDisclosureOnRecord(String shopper) throws Exception {
+        lastScenarioShopper = shopper;
+        ensureCustomerKyc(shopper, true);
+        ensureWalletOpened(shopper, lastScenarioWalletId, "TRY");
+        HttpResult walletRes = client.request("GET", baseUrl(), "/api/v1/wallets/" + lastScenarioWalletId, null, null, null);
+        assertThat(walletRes.status()).isEqualTo(200);
+        walletBalanceBeforeAcceptMinor = objectMapper.readTree(walletRes.body()).get("balanceMinorUnits").asLong();
+        kafkaEventProbe.resetCursorToEnd();
+    }
+
+    @When("shopper {string} requests loan offers for {double} TRY over {int} months and accepts the best offer")
+    public void shopperRequestsOffersAndAcceptsBest(String shopper, Double amountTry, int termMonths) throws Exception {
+        actedInScenario = true;
+        lastScenarioShopper = shopper;
+        String amountStr = java.math.BigDecimal.valueOf(amountTry)
+                .setScale(2, java.math.RoundingMode.HALF_UP)
+                .toPlainString();
+        long amountMinor = Math.round(amountTry * 100.0);
+
+        requestLoanOffers(shopper, amountStr, "TRY", termMonths, true);
+        assertThat(context.lastResponse().status()).isEqualTo(201);
+        JsonNode sessionJson = objectMapper.readTree(context.lastResponse().body());
+        JsonNode offers = sessionJson.get("offers");
+        assertThat(offers.isArray()).isTrue();
+        assertThat(offers.size()).isGreaterThanOrEqualTo(2);
+
+        JsonNode bestOffer = offers.get(0);
+        String bestOfferId = bestOffer.get("offerId").asText();
+        int monthlyRateBps = Math.max(1, (int) Math.round(bestOffer.get("nominalAnnualRateBps").asInt() / 12.0));
+        assertThat(bestOffer.get("taxBreakdown").get("effectiveAnnualAprBps").asInt()).isPositive();
+        assertThat(bestOffer.get("taxBreakdown").get("bsmvMinorUnits").asLong()).isPositive();
+        assertThat(bestOffer.get("taxBreakdown").get("kkdfMinorUnits").asLong()).isPositive();
+
+        String discBody = objectMapper.writeValueAsString(new CreateDisclosureRequest(
+                shopper, bestOfferId, amountMinor, monthlyRateBps, termMonths, "TRY"));
+        HttpResult discRes = client.request(
+                "POST", baseUrl(), "/api/v1/credit-compliance/disclosures",
+                discBody, "idem-j2-disc-" + UUID.randomUUID(), context.activeMandateId());
+        assertThat(discRes.status()).isEqualTo(201);
+
+        lastAcceptPath = "/api/v1/loan-marketplace/offer-requests/" + sessionJson.get("requestId").asText()
+                + "/offers/" + bestOfferId + "/accept";
+        lastAcceptIdemKey = "idem-j2-acc-" + UUID.randomUUID();
+        lastAcceptBody = objectMapper.writeValueAsString(
+                LoanOfferBuilder.anOfferRequest().withApproverRef("human-" + shopper).buildAcceptCommand());
+        HttpResult acceptRes = client.request(
+                "POST", baseUrl(), lastAcceptPath, lastAcceptBody, lastAcceptIdemKey, context.activeMandateId());
+        assertThat(acceptRes.status()).isEqualTo(200);
+        lastAcceptedLoanMinor = amountMinor;
+        context.setLastRequest("POST", lastAcceptPath, lastAcceptBody, lastAcceptIdemKey, acceptRes);
+        kafkaEventProbe.drainNow();
+    }
+
+    @Then("wallet {string} is credited once for the accepted loan amount")
+    public void walletCreditedOnceForAcceptedLoan(String walletId) throws Exception {
+        long expectedBalance = walletBalanceBeforeAcceptMinor + lastAcceptedLoanMinor;
+        HttpResult firstCheck = client.request("GET", baseUrl(), "/api/v1/wallets/" + walletId, null, null, null);
+        assertThat(firstCheck.status()).isEqualTo(200);
+        assertThat(objectMapper.readTree(firstCheck.body()).get("balanceMinorUnits").asLong()).isEqualTo(expectedBalance);
+
+        HttpResult replayRes = client.request(
+                "POST", baseUrl(), lastAcceptPath, lastAcceptBody, lastAcceptIdemKey, context.activeMandateId());
+        assertThat(replayRes.status()).isEqualTo(200);
+
+        HttpResult afterReplayCheck = client.request("GET", baseUrl(), "/api/v1/wallets/" + walletId, null, null, null);
+        assertThat(afterReplayCheck.status()).isEqualTo(200);
+        assertThat(objectMapper.readTree(afterReplayCheck.body()).get("balanceMinorUnits").asLong()).isEqualTo(expectedBalance);
+    }
+
+    @Then("an offer older than {int} days is refused when acceptance is attempted")
+    public void offerOlderThanDaysRefused(int days) throws Exception {
+        businessClock.rewind(Duration.ofDays(days + 1L));
+        requestLoanOffers(lastScenarioShopper, "20000.00", "TRY", 12, true);
+        assertThat(context.lastResponse().status()).isEqualTo(201);
+        JsonNode expiredSession = objectMapper.readTree(context.lastResponse().body());
+        String expiredReqId = expiredSession.get("requestId").asText();
+        String expiredOfferId = expiredSession.get("offers").get(0).get("offerId").asText();
+        businessClock.reset();
+
+        String expiredPath = "/api/v1/loan-marketplace/offer-requests/" + expiredReqId + "/offers/" + expiredOfferId + "/accept";
+        String body = objectMapper.writeValueAsString(
+                LoanOfferBuilder.anOfferRequest().withApproverRef("human-" + lastScenarioShopper).buildAcceptCommand());
+        HttpResult res = client.request(
+                "POST", baseUrl(), expiredPath, body, "idem-j2-exp-" + UUID.randomUUID(), context.activeMandateId());
+        assertThat(res.status()).isEqualTo(409);
+    }
+
+    @Then("a loan offer request without data-sharing consent is refused")
+    public void loanOfferRequestWithoutConsentRefused() throws Exception {
+        requestLoanOffers(lastScenarioShopper, "20000.00", "TRY", 12, false);
+        assertThat(context.lastResponse().status()).isEqualTo(403);
+        assertThat(context.lastResponse().body()).contains("CONSENT_REQUIRED");
     }
 
     private void shopperAcceptsOfferFromBank(String shopper, String bankAlias) throws Exception {
@@ -618,7 +729,7 @@ public class LendSteps {
         String body = objectMapper.writeValueAsString(
                 LoanOfferBuilder.anOfferRequest()
                         .withCustomerRef(shopper)
-                        .withWalletId("WL-1")
+                        .withWalletId(lastScenarioWalletId)
                         .withPrincipalMinorUnits(amountMinor)
                         .withCurrency(currency)
                         .withTermMonths(termMonths)

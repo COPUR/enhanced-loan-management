@@ -26,6 +26,21 @@ public class PartnerBankOffer {
             int nominalAnnualRateBps,
             TurkishTaxBreakdown taxBreakdown,
             Instant expiresAt) {
+        this(offerId, bankCode, bankName, principalMinorUnits, currency, termMonths,
+                nominalAnnualRateBps, taxBreakdown, expiresAt, OfferStatus.ACTIVE);
+    }
+
+    private PartnerBankOffer(
+            OfferId offerId,
+            BankCode bankCode,
+            String bankName,
+            long principalMinorUnits,
+            String currency,
+            int termMonths,
+            int nominalAnnualRateBps,
+            TurkishTaxBreakdown taxBreakdown,
+            Instant expiresAt,
+            OfferStatus status) {
         this.offerId = Objects.requireNonNull(offerId, "offerId must not be null");
         this.bankCode = Objects.requireNonNull(bankCode, "bankCode must not be null");
         this.bankName = Objects.requireNonNull(bankName, "bankName must not be null");
@@ -35,7 +50,23 @@ public class PartnerBankOffer {
         this.nominalAnnualRateBps = nominalAnnualRateBps;
         this.taxBreakdown = Objects.requireNonNull(taxBreakdown, "taxBreakdown must not be null");
         this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt must not be null");
-        this.status = OfferStatus.ACTIVE;
+        this.status = Objects.requireNonNull(status, "status must not be null");
+    }
+
+    public static PartnerBankOffer rehydrate(
+            OfferId offerId,
+            BankCode bankCode,
+            String bankName,
+            long principalMinorUnits,
+            String currency,
+            int termMonths,
+            int nominalAnnualRateBps,
+            TurkishTaxBreakdown taxBreakdown,
+            Instant expiresAt,
+            OfferStatus status) {
+        return new PartnerBankOffer(
+                offerId, bankCode, bankName, principalMinorUnits, currency, termMonths,
+                nominalAnnualRateBps, taxBreakdown, expiresAt, status);
     }
 
     public boolean isExpiredAt(Instant now) {

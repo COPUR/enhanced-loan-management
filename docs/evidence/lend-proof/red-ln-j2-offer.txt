@@ -1,0 +1,19 @@
+
+> elms-40-lending-dashboard-ui@1.0.0 test:e2e:ln-j2-offer
+> node tests/e2e/ln-j2-offer-journey.mjs
+
+LN-J2-OFFER JOURNEY FAILED: AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ undefined
+- 'CONSENT_REQUIRED'
+
+    at main (file://$HOME/grok-handover/worktrees/lend-proof/ui/tests/e2e/ln-j2-offer-journey.mjs:199:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: undefined,
+  expected: 'CONSENT_REQUIRED',
+  operator: 'strictEqual',
+  diff: 'simple'
+}

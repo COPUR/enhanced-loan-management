@@ -225,7 +225,59 @@ public class LendRuntimeSchemaInitializer {
                     PRIMARY KEY (purchase_id, instalment_no)
                 )
                 """);
+        jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS lend_marketplace_sessions (
+                    request_id VARCHAR(64) PRIMARY KEY,
+                    customer_ref VARCHAR(64) NOT NULL,
+                    wallet_id VARCHAR(64) NOT NULL,
+                    requested_amount_minor BIGINT NOT NULL,
+                    currency VARCHAR(3) NOT NULL,
+                    requested_term_months INT NOT NULL,
+                    status VARCHAR(32) NOT NULL,
+                    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    pre_limit_expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+                )
+                """);
+        jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS lend_marketplace_offers (
+                    offer_id VARCHAR(64) PRIMARY KEY,
+                    request_id VARCHAR(64) NOT NULL,
+                    rank_order INT NOT NULL,
+                    bank_code VARCHAR(32) NOT NULL,
+                    bank_name VARCHAR(120) NOT NULL,
+                    principal_minor BIGINT NOT NULL,
+                    currency VARCHAR(3) NOT NULL,
+                    term_months INT NOT NULL,
+                    nominal_annual_rate_bps INT NOT NULL,
+                    bsmv_minor BIGINT NOT NULL,
+                    kkdf_minor BIGINT NOT NULL,
+                    bsmv_rate_bps INT NOT NULL,
+                    kkdf_rate_bps INT NOT NULL,
+                    effective_annual_apr_bps INT NOT NULL,
+                    total_interest_minor BIGINT NOT NULL,
+                    monthly_installment_minor BIGINT NOT NULL,
+                    total_repayment_minor BIGINT NOT NULL,
+                    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    status VARCHAR(32) NOT NULL
+                )
+                """);
+        jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS lend_marketplace_disbursements (
+                    disbursement_id VARCHAR(64) PRIMARY KEY,
+                    request_id VARCHAR(64) NOT NULL,
+                    offer_id VARCHAR(64) NOT NULL,
+                    bank_code VARCHAR(32) NOT NULL,
+                    wallet_id VARCHAR(64) NOT NULL,
+                    amount_minor BIGINT NOT NULL,
+                    currency VARCHAR(3) NOT NULL,
+                    bank_channel_ref VARCHAR(128) NOT NULL,
+                    status VARCHAR(48) NOT NULL,
+                    compensation_ref VARCHAR(128),
+                    occurred_at TIMESTAMP WITH TIME ZONE NOT NULL
+                )
+                """);
         seedInitialDataIfEmpty();
+        seedMarketplaceExpiredFixtureIfMissing();
     }
 
     private void seedInitialDataIfEmpty() {
@@ -287,6 +339,42 @@ public class LendRuntimeSchemaInitializer {
                         o.decidedBy(), o.decisionReason(), writeScheduleJson(o));
             }
         }
+    }
+
+    private void seedMarketplaceExpiredFixtureIfMissing() {
+        Integer existing = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM lend_marketplace_sessions WHERE request_id = 'REQ-EXPIRED-16D'",
+                Integer.class);
+        if (existing != null && existing > 0) {
+            return;
+        }
+        Instant now = Instant.now();
+        Instant createdAt = now.minus(java.time.Duration.ofDays(16));
+        Instant expiredAt = now.minus(java.time.Duration.ofDays(1));
+        String conflictSession = SqlConflictSupport.isPostgreSql(jdbcTemplate)
+                ? " ON CONFLICT (request_id) DO NOTHING" : "";
+        String conflictOffer = SqlConflictSupport.isPostgreSql(jdbcTemplate)
+                ? " ON CONFLICT (offer_id) DO NOTHING" : "";
+        jdbcTemplate.update("""
+                INSERT INTO lend_marketplace_sessions (
+                    request_id, customer_ref, wallet_id, requested_amount_minor, currency,
+                    requested_term_months, status, created_at, pre_limit_expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """ + conflictSession,
+                "REQ-EXPIRED-16D", "cust_expired_16d", "wal_expired_16d", 2_000_000L, "TRY",
+                12, "OPEN", Timestamp.from(createdAt), Timestamp.from(expiredAt));
+        jdbcTemplate.update("""
+                INSERT INTO lend_marketplace_offers (
+                    offer_id, request_id, rank_order, bank_code, bank_name, principal_minor,
+                    currency, term_months, nominal_annual_rate_bps, bsmv_minor, kkdf_minor,
+                    bsmv_rate_bps, kkdf_rate_bps, effective_annual_apr_bps, total_interest_minor,
+                    monthly_installment_minor, total_repayment_minor, expires_at, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """ + conflictOffer,
+                "OFF-EXPIRED-16D", "REQ-EXPIRED-16D", 0, "GARANTI", "Garanti BBVA", 2_000_000L,
+                "TRY", 12, 3_600, 108_000L, 108_000L,
+                1_500, 1_500, 4_680, 720_000L,
+                244_667L, 2_936_000L, Timestamp.from(expiredAt), "ACTIVE");
     }
 
     private String writeScheduleJson(HitlCreditOffer offer) {

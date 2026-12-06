@@ -26,6 +26,8 @@ public class LoanDisbursement {
             long amountMinorUnits,
             String currency,
             String bankChannelRef,
+            DisbursementStatus status,
+            String compensationRef,
             Instant occurredAt) {
         this.disbursementId = Objects.requireNonNull(disbursementId, "disbursementId must not be null");
         this.requestId = Objects.requireNonNull(requestId, "requestId must not be null");
@@ -35,7 +37,8 @@ public class LoanDisbursement {
         this.amountMinorUnits = amountMinorUnits;
         this.currency = Objects.requireNonNull(currency, "currency must not be null");
         this.bankChannelRef = Objects.requireNonNull(bankChannelRef, "bankChannelRef must not be null");
-        this.status = DisbursementStatus.DISBURSED_TO_WALLET;
+        this.status = Objects.requireNonNull(status, "status must not be null");
+        this.compensationRef = compensationRef;
         this.occurredAt = Objects.requireNonNull(occurredAt, "occurredAt must not be null");
     }
 
@@ -50,7 +53,25 @@ public class LoanDisbursement {
             String bankChannelRef,
             Instant occurredAt) {
         return new LoanDisbursement(
-                disbursementId, requestId, offerId, bankCode, walletId, amountMinorUnits, currency, bankChannelRef, occurredAt);
+                disbursementId, requestId, offerId, bankCode, walletId, amountMinorUnits, currency,
+                bankChannelRef, DisbursementStatus.DISBURSED_TO_WALLET, null, occurredAt);
+    }
+
+    public static LoanDisbursement rehydrate(
+            String disbursementId,
+            LoanRequestId requestId,
+            OfferId offerId,
+            BankCode bankCode,
+            String walletId,
+            long amountMinorUnits,
+            String currency,
+            String bankChannelRef,
+            DisbursementStatus status,
+            String compensationRef,
+            Instant occurredAt) {
+        return new LoanDisbursement(
+                disbursementId, requestId, offerId, bankCode, walletId, amountMinorUnits, currency,
+                bankChannelRef, status, compensationRef, occurredAt);
     }
 
     public void markCompensated(String compensationRef, Instant now) {

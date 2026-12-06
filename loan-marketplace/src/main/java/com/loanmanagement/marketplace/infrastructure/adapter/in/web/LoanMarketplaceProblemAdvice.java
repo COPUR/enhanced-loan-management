@@ -1,6 +1,7 @@
 package com.loanmanagement.marketplace.infrastructure.adapter.in.web;
 
 import com.loanmanagement.marketplace.application.exception.ConsentRequiredException;
+import com.loanmanagement.marketplace.application.exception.DisclosureRequiredException;
 import com.loanmanagement.marketplace.application.exception.HumanApprovalRequiredException;
 import com.loanmanagement.marketplace.application.exception.IdempotencyConflictException;
 import com.loanmanagement.marketplace.application.exception.MandateViolationException;
@@ -58,6 +59,11 @@ public class LoanMarketplaceProblemAdvice {
     @ExceptionHandler(HumanApprovalRequiredException.class)
     public ResponseEntity<ProblemDetail> handleHitlRequired(HumanApprovalRequiredException ex) {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, "HUMAN_APPROVAL_REQUIRED", ex.getMessage());
+    }
+
+    @ExceptionHandler(DisclosureRequiredException.class)
+    public ResponseEntity<ProblemDetail> handleDisclosureRequired(DisclosureRequiredException ex) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "DISCLOSURE_REQUIRED", ex.getMessage());
     }
 
     @ExceptionHandler(OfferExpiredException.class)
