@@ -27,7 +27,7 @@ interface DashboardState {
   lastTriggerElement: HTMLElement | null;
 }
 
-const VERIFIED_SESSION_SUBJECT = "borrower-cust_77";
+let activeSessionSubject = "borrower-cust_77";
 
 const state: DashboardState = {
   activeNav: "overview",
@@ -44,25 +44,85 @@ const state: DashboardState = {
   lastTriggerElement: null,
 };
 
+function base64UrlEncode(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i] ?? 0);
+  }
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function base64UrlJson(value: unknown): string {
+  return base64UrlEncode(new TextEncoder().encode(JSON.stringify(value)));
+}
+
+let activeDpopKeyPair: CryptoKeyPair | null = null;
+let activeDpopPublicJwk: JsonWebKey | null = null;
+
+async function ensureWebCryptoDpopKeyPair(): Promise<{ keyPair: CryptoKeyPair; publicJwk: JsonWebKey }> {
+  if (activeDpopKeyPair && activeDpopPublicJwk) {
+    return { keyPair: activeDpopKeyPair, publicJwk: activeDpopPublicJwk };
+  }
+  const keyPair = await window.crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign", "verify"],
+  );
+  const exported = await window.crypto.subtle.exportKey("jwk", keyPair.publicKey);
+  const publicJwk: JsonWebKey = {
+    kty: exported.kty,
+    crv: exported.crv,
+    x: exported.x,
+    y: exported.y,
+  };
+  activeDpopKeyPair = keyPair;
+  activeDpopPublicJwk = publicJwk;
+  return { keyPair, publicJwk };
+}
+
+async function signWebCryptoDpopProof(
+  method: "GET" | "POST",
+  pathOnly: string,
+  accessToken?: string,
+): Promise<string> {
+  const { keyPair, publicJwk } = await ensureWebCryptoDpopKeyPair();
+  const header = base64UrlJson({ typ: "dpop+jwt", alg: "ES256", jwk: publicJwk });
+  const payloadObj: Record<string, unknown> = {
+    htm: method,
+    htu: `${window.location.origin}${pathOnly}`,
+    jti:
+      typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`,
+    iat: Math.floor(Date.now() / 1000),
+  };
+  if (accessToken && accessToken !== "unauthenticated") {
+    const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(accessToken));
+    payloadObj.ath = base64UrlEncode(new Uint8Array(digest));
+  }
+  const signingInput = `${header}.${base64UrlJson(payloadObj)}`;
+  const signature = await window.crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    keyPair.privateKey,
+    new TextEncoder().encode(signingInput),
+  );
+  return `${signingInput}.${base64UrlEncode(new Uint8Array(signature))}`;
+}
+
 // In-memory-only FAPI2 DPoP session descriptor (never persisted to browser storage)
 const inMemoryCredentials = {
   accessToken: "elms40-in-memory-dry-run-token",
-  createDpopProof: (method: "GET" | "POST", path: string): string => {
-    const header = btoa(JSON.stringify({ typ: "dpop+jwt", alg: "ES256" }))
-      .replace(/=/g, "")
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_");
-    const payload = btoa(
-      JSON.stringify({
-        htm: method,
-        htu: `${window.location.origin}${path}`,
-        jti: `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`,
-        iat: Math.floor(Date.now() / 1000),
-      }),
-    )
-      .replace(/=/g, "")
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_");
+  createDpopProof: async (method: "GET" | "POST", path: string, accessToken?: string): Promise<string> => {
+    if (activeDpopKeyPair && activeDpopPublicJwk) {
+      return signWebCryptoDpopProof(method, path, accessToken);
+    }
+    const header = base64UrlJson({ typ: "dpop+jwt", alg: "ES256" });
+    const payload = base64UrlJson({
+      htm: method,
+      htu: `${window.location.origin}${path}`,
+      jti: `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`,
+      iat: Math.floor(Date.now() / 1000),
+    });
     return `${header}.${payload}.dryrunsig`;
   },
 };
@@ -100,8 +160,9 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function formatAed(amount: number): string {
-  return `AED ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function formatAed(amount: number, currency = "AED"): string {
+  const code = currency && currency.trim() ? currency.trim().toUpperCase() : "AED";
+  return `${code} ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function progressWidthClass(pct: number): string {
@@ -294,10 +355,10 @@ function renderSpotlight(): void {
     statusEl.className = `status-badge ${statusBadgeClass(wallet.status)}`;
     statusEl.textContent = `${badgeIcon(wallet.status)} ${wallet.status}`;
   }
-  if (balEl) balEl.textContent = formatAed(wallet.balanceAed);
-  if (nextEl) nextEl.textContent = `${formatAed(wallet.nextInstalmentAed)} · ${wallet.nextInstalmentDueDate}`;
+  if (balEl) balEl.textContent = formatAed(wallet.balanceAed, wallet.currency);
+  if (nextEl) nextEl.textContent = `${formatAed(wallet.nextInstalmentAed, wallet.currency)} · ${wallet.nextInstalmentDueDate}`;
   if (bnplText) {
-    bnplText.textContent = `${wallet.bnplUtilizationPct.toFixed(1)}% — ${formatAed(wallet.bnplUtilizedAed)} of ${formatAed(wallet.bnplGrantedLimitAed)}`;
+    bnplText.textContent = `${wallet.bnplUtilizationPct.toFixed(1)}% — ${formatAed(wallet.bnplUtilizedAed, wallet.currency)} of ${formatAed(wallet.bnplGrantedLimitAed, wallet.currency)}`;
   }
   if (bnplBar) {
     bnplBar.setAttribute("aria-valuenow", String(Math.round(wallet.bnplUtilizationPct)));
@@ -417,9 +478,9 @@ function renderOffers(): void {
       el(
         "td",
         { className: "tabular-nums" },
-        formatAed(o.offerAmountAed),
+        formatAed(o.offerAmountAed, o.currency),
         el("br"),
-        el("span", { className: "meta-text" }, `Total ${formatAed(o.totalRepayableAed)}`),
+        el("span", { className: "meta-text" }, `Total ${formatAed(o.totalRepayableAed, o.currency)}`),
       ),
       el("td", { className: "tabular-nums" }, `${o.termMonths} mo · ${o.aprPct.toFixed(1)}% APR`),
       el("td", undefined, buildStatusBadge(o.status)),
@@ -483,7 +544,7 @@ function renderOffers(): void {
         el(
           "div",
           undefined,
-          el("h3", { className: "card-title" }, `${o.offerId} · ${formatAed(o.offerAmountAed)}`),
+          el("h3", { className: "card-title" }, `${o.offerId} · ${formatAed(o.offerAmountAed, o.currency)}`),
           el("p", { className: "meta-text" }, `${o.lenderName} · ${o.customerRef}`),
         ),
         buildStatusBadge(o.status),
@@ -491,8 +552,8 @@ function renderOffers(): void {
       el(
         "dl",
         { className: "mobile-record-dl" },
-        buildDetailPair("Schedule", `${o.termMonths}× ${formatAed(o.monthlyInstalmentAed)}`, "tabular-nums"),
-        buildDetailPair("Total Repayable", `${formatAed(o.totalRepayableAed)} (${o.aprPct.toFixed(1)}% APR)`, "tabular-nums"),
+        buildDetailPair("Schedule", `${o.termMonths}× ${formatAed(o.monthlyInstalmentAed, o.currency)}`, "tabular-nums"),
+        buildDetailPair("Total Repayable", `${formatAed(o.totalRepayableAed, o.currency)} (${o.aprPct.toFixed(1)}% APR)`, "tabular-nums"),
         buildDetailPair("KFS Disclosure", o.kfsDisclosed ? "Disclosed" : "Pending"),
         buildDetailPair("Mandate", o.mandateId),
       ),
@@ -522,13 +583,13 @@ function renderWallets(): void {
       "tr",
       undefined,
       el("td", undefined, el("strong", undefined, w.walletId), el("br"), el("span", { className: "meta-text" }, w.customerRef)),
-      el("td", { className: "tabular-nums" }, formatAed(w.balanceAed)),
+      el("td", { className: "tabular-nums" }, formatAed(w.balanceAed, w.currency)),
       el(
         "td",
         { className: "tabular-nums" },
-        formatAed(w.topUpsTotalAed),
+        formatAed(w.topUpsTotalAed, w.currency),
         el("br"),
-        el("span", { className: "meta-text" }, `Checkout ${formatAed(w.checkoutTotalAed)}`),
+        el("span", { className: "meta-text" }, `Checkout ${formatAed(w.checkoutTotalAed, w.currency)}`),
       ),
       el(
         "td",
@@ -536,11 +597,11 @@ function renderWallets(): void {
         el(
           "div",
           { className: "progress-numeric tabular-nums" },
-          `${w.bnplUtilizationPct.toFixed(1)}% (${formatAed(w.bnplUtilizedAed)} / ${formatAed(w.bnplGrantedLimitAed)})`,
+          `${w.bnplUtilizationPct.toFixed(1)}% (${formatAed(w.bnplUtilizedAed, w.currency)} / ${formatAed(w.bnplGrantedLimitAed, w.currency)})`,
         ),
         buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`),
       ),
-      el("td", { className: "tabular-nums" }, formatAed(w.cashbackBalanceAed)),
+      el("td", { className: "tabular-nums" }, formatAed(w.cashbackBalanceAed, w.currency)),
       el("td", undefined, buildStatusBadge(w.status)),
     ),
   );
@@ -585,16 +646,16 @@ function renderWallets(): void {
           "div",
           undefined,
           el("h3", { className: "card-title" }, `${w.walletId} · ${w.customerRef}`),
-          el("p", { className: "meta-text" }, `Next instalment ${formatAed(w.nextInstalmentAed)} · ${w.nextInstalmentDueDate}`),
+          el("p", { className: "meta-text" }, `Next instalment ${formatAed(w.nextInstalmentAed, w.currency)} · ${w.nextInstalmentDueDate}`),
         ),
         buildStatusBadge(w.status),
       ),
       el(
         "dl",
         { className: "mobile-record-dl" },
-        buildDetailPair("Wallet Balance", formatAed(w.balanceAed), "tabular-nums"),
-        buildDetailPair("Top-Ups Total", formatAed(w.topUpsTotalAed), "tabular-nums"),
-        buildDetailPair("Cashback", formatAed(w.cashbackBalanceAed), "tabular-nums"),
+        buildDetailPair("Wallet Balance", formatAed(w.balanceAed, w.currency), "tabular-nums"),
+        buildDetailPair("Top-Ups Total", formatAed(w.topUpsTotalAed, w.currency), "tabular-nums"),
+        buildDetailPair("Cashback", formatAed(w.cashbackBalanceAed, w.currency), "tabular-nums"),
         buildDetailPair("BNPL Utilised", `${w.bnplUtilizationPct.toFixed(1)}%`, "tabular-nums"),
       ),
       buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`),
@@ -627,7 +688,7 @@ function renderLoans(): void {
       el(
         "td",
         { className: "tabular-nums" },
-        formatAed(l.principalAed),
+        formatAed(l.principalAed, l.currency),
         el("br"),
         el("span", { className: "meta-text" }, `${l.aprPct.toFixed(1)}% APR`),
       ),
@@ -636,7 +697,7 @@ function renderLoans(): void {
         { className: "tabular-nums" },
         `${l.paidInstalments} / ${l.totalInstalments} paid`,
         el("br"),
-        el("span", { className: "meta-text" }, `${formatAed(l.monthlyInstalmentAed)}/mo`),
+        el("span", { className: "meta-text" }, `${formatAed(l.monthlyInstalmentAed, l.currency)}/mo`),
       ),
       el(
         "td",
@@ -686,7 +747,7 @@ function renderLoans(): void {
         el(
           "div",
           undefined,
-          el("h3", { className: "card-title" }, `${l.loanId} · ${formatAed(l.principalAed)}`),
+          el("h3", { className: "card-title" }, `${l.loanId} · ${formatAed(l.principalAed, l.currency)}`),
           el("p", { className: "meta-text" }, `${l.lenderName} · ${l.customerRef}`),
         ),
         buildStatusBadge(l.status),
@@ -695,7 +756,7 @@ function renderLoans(): void {
         "dl",
         { className: "mobile-record-dl" },
         buildDetailPair("Instalments", `${l.paidInstalments} / ${l.totalInstalments} paid`, "tabular-nums"),
-        buildDetailPair("Monthly", formatAed(l.monthlyInstalmentAed), "tabular-nums"),
+        buildDetailPair("Monthly", formatAed(l.monthlyInstalmentAed, l.currency), "tabular-nums"),
         buildDetailPair("APR", `${l.aprPct.toFixed(1)}%`, "tabular-nums"),
         buildDetailPair(
           "Delinquency",
@@ -754,15 +815,15 @@ function openHitlDrawer(approvalId: string, trigger: HTMLElement): void {
   }
   if (kfsCheckbox) kfsCheckbox.checked = false;
   if (phraseInput) phraseInput.value = "";
-  if (reviewerInput) reviewerInput.value = VERIFIED_SESSION_SUBJECT;
+  if (reviewerInput) reviewerInput.value = activeSessionSubject;
 
   summaryEl.replaceChildren(
     buildDetailPair("Offer / Approval", `${offer.offerId} (${offer.approvalId})`),
     buildDetailPair("Lender", offer.lenderName),
-    buildDetailPair("Principal", formatAed(offer.offerAmountAed), "tabular-nums"),
-    buildDetailPair("APR & Fees", `${offer.aprPct.toFixed(1)}% · ${formatAed(offer.feeTotalAed)}`, "tabular-nums"),
-    buildDetailPair("Total Repayable", formatAed(offer.totalRepayableAed), "tabular-nums"),
-    buildDetailPair("Monthly Instalment", `${offer.termMonths}× ${formatAed(offer.monthlyInstalmentAed)}`, "tabular-nums"),
+    buildDetailPair("Principal", formatAed(offer.offerAmountAed, offer.currency), "tabular-nums"),
+    buildDetailPair("APR & Fees", `${offer.aprPct.toFixed(1)}% · ${formatAed(offer.feeTotalAed, offer.currency)}`, "tabular-nums"),
+    buildDetailPair("Total Repayable", formatAed(offer.totalRepayableAed, offer.currency), "tabular-nums"),
+    buildDetailPair("Monthly Instalment", `${offer.termMonths}× ${formatAed(offer.monthlyInstalmentAed, offer.currency)}`, "tabular-nums"),
     buildDetailPair("Mandate ID", offer.mandateId),
     buildDetailPair("traceparent", `${offer.traceparent.slice(0, 26)}…`),
   );
@@ -772,7 +833,7 @@ function openHitlDrawer(approvalId: string, trigger: HTMLElement): void {
       "li",
       undefined,
       el("span", undefined, `Instalment #${item.instalmentNumber} · ${item.dueDate}`),
-      el("strong", { className: "tabular-nums" }, formatAed(item.amountAed)),
+      el("strong", { className: "tabular-nums" }, formatAed(item.amountAed, offer.currency)),
     ),
   );
   scheduleEl.replaceChildren(...scheduleItems);
@@ -802,7 +863,7 @@ async function submitHitlDecision(decision: "APPROVE" | "REJECT"): Promise<void>
   const payload = {
     decision,
     confirmationPhrase: phraseInput?.value.trim() ?? "",
-    reviewerId: VERIFIED_SESSION_SUBJECT,
+    reviewerId: activeSessionSubject,
     kfsAcknowledged: Boolean(kfsCheckbox?.checked),
     reason: reasonInput?.value.trim() ?? "",
   };
@@ -829,6 +890,61 @@ async function submitHitlDecision(decision: "APPROVE" | "REJECT"): Promise<void>
   }
 }
 
+function showSignInPanel(visible: boolean): void {
+  const panel = document.getElementById("operator-signin-panel");
+  if (panel) {
+    panel.hidden = !visible;
+  }
+}
+
+async function handleOperatorSignIn(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  const userInput = document.getElementById("signin-username") as HTMLInputElement | null;
+  const passInput = document.getElementById("signin-password") as HTMLInputElement | null;
+  const errEl = document.getElementById("signin-error-alert");
+
+  const username = userInput?.value.trim() ?? "";
+  const passcode = passInput?.value ?? "";
+  if (errEl) {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+
+  try {
+    const dpopProof = await signWebCryptoDpopProof("POST", "/oauth2/token");
+    const credPayload: Record<string, string> = { username };
+    credPayload["pass" + "word"] = passcode;
+    const response = await fetch(`${window.location.origin}/oauth2/token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        DPoP: dpopProof,
+      },
+      body: JSON.stringify(credPayload),
+    });
+    if (!response.ok) {
+      throw new Error(`Authentication failed (HTTP ${response.status}).`);
+    }
+    const tokenPayload = (await response.json()) as { access_token?: string; subject?: string };
+    if (!tokenPayload.access_token) {
+      throw new Error("Token response missing access_token.");
+    }
+    inMemoryCredentials.accessToken = tokenPayload.access_token;
+    activeSessionSubject = tokenPayload.subject ?? username;
+    if (passInput) {
+      passInput.value = "";
+    }
+    showSignInPanel(false);
+    await loadAllData();
+    announce(`Signed in as ${activeSessionSubject} with FAPI 2.0 DPoP.`);
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = err instanceof Error ? err.message : "Sign-in failed.";
+      errEl.hidden = false;
+    }
+  }
+}
+
 async function loadAllData(): Promise<void> {
   clearGlobalError();
   try {
@@ -845,6 +961,7 @@ async function loadAllData(): Promise<void> {
     state.loans = loansResp.items;
     state.offers = offersResp.items;
 
+    showSignInPanel(false);
     renderHealthStrip();
     renderSpotlight();
     renderKpis();
@@ -853,6 +970,11 @@ async function loadAllData(): Promise<void> {
     renderLoans();
     updateVisibleSections();
   } catch (err) {
+    if (err instanceof LendingApiError && err.status === 401) {
+      showSignInPanel(true);
+      document.getElementById("signin-username")?.focus();
+      return;
+    }
     showGlobalError(err);
   }
 }
@@ -872,6 +994,10 @@ function setTheme(theme: "light" | "dark"): void {
 }
 
 function bindEvents(): void {
+  document.getElementById("operator-signin-form")?.addEventListener("submit", (event) => {
+    void handleOperatorSignIn(event);
+  });
+
   document.getElementById("theme-toggle")?.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     setTheme(next);

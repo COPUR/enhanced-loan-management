@@ -107,5 +107,22 @@ class MerchantBnplDomainTest {
         assertThat(due.getStatus()).isEqualTo(BnplInstalmentStatus.FAILED);
         assertThat(due.getRetryAttempt()).isEqualTo(2);
         assertThat(due.isDueOnOrBefore(dueDate, NOW.plusSeconds(200_000))).isFalse();
+
+        MerchantBnplLimit rehydratedLimit = MerchantBnplLimit.rehydrate(
+                limit.getLimitId(), limit.getCustomerRef(), limit.getMerchantId(),
+                limit.getApprovedLimitMinorUnits(), limit.getUtilizedMinorUnits(),
+                limit.getCurrency(), limit.getMaxInstalments(), limit.getStatus(), limit.getAssignedAt());
+        assertThat(rehydratedLimit.getAvailableMinorUnits()).isEqualTo(limit.getAvailableMinorUnits());
+
+        BnplInstalment rehydratedInst = BnplInstalment.rehydrate(
+                due.getInstalmentNumber(), due.getDueDate(), due.getAmountMinorUnits(),
+                due.getStatus(), due.getRetryAttempt(), due.getCollectionRef(),
+                due.getLastFailureReason(), due.getNextRetryAtUtc(), due.getUpdatedAt());
+        BnplPurchase rehydratedPurchase = BnplPurchase.rehydrate(
+                purchase.getPurchaseId(), purchase.getLimitId(), purchase.getMerchantId(),
+                purchase.getOrderId(), purchase.getPrincipalMinorUnits(), purchase.getCurrency(),
+                purchase.getInstalmentsCount(), purchase.getFundingRail(), purchase.getFundingRef(),
+                purchase.getCreatedAt(), java.util.List.of(rehydratedInst));
+        assertThat(rehydratedPurchase.getSchedule()).hasSize(1);
     }
 }

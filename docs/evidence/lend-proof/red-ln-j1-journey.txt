@@ -1,0 +1,94 @@
+=== 1. E2E Playwright/API LN-J1 Journey against running lend-dev compose (http://localhost:18300) ===
+
+> elms-40-lending-dashboard-ui@1.0.0 test:e2e:ln-j1
+> node tests/e2e/ln-j1-journey.mjs
+
+LN-J1 JOURNEY FAILED: page.waitForSelector: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator('#operator-signin-panel') to be hidden
+    - locator resolved to visible <section class="spotlight-card" id="operator-signin-panel" aria-labelledby="signin-heading">…</section>
+    32 × locator resolved to visible <section hidden="" class="spotlight-card" id="operator-signin-panel" aria-labelledby="signin-heading">…</section>
+
+    at main ($HOME/grok-handover/worktrees/lend-proof/ui/tests/e2e/ln-j1-journey.mjs:165:16) {
+  log: [
+    "  - waiting for locator('#operator-signin-panel') to be hidden",
+    '    - locator resolved to visible <section class="spotlight-card" id="operator-signin-panel" aria-labelledby="signin-heading">…</section>',
+    '    32 × locator resolved to visible <section hidden="" class="spotlight-card" id="operator-signin-panel" aria-labelledby="signin-heading">…</section>'
+  ],
+  name: 'TimeoutError'
+}
+E2E_EXIT_CODE=1
+
+=== 2. Gradle Integration Test (Java 21) LendingRuntimeIntegrationTest.executesLnJ1BnplAndConsumerLoanDisclosureAndInstalmentPlanJourney ===
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Configuration on demand is an incubating feature.
+Calculating task graph as configuration cache cannot be reused because JVM has changed.
+> Task :merchant-bnpl:processResources NO-SOURCE
+> Task :lending-runtime:processTestResources NO-SOURCE
+> Task :loan-marketplace:processResources NO-SOURCE
+> Task :lending-dashboard:processResources NO-SOURCE
+> Task :lending-runtime:processResources UP-TO-DATE
+> Task :loan-marketplace:compileJava FROM-CACHE
+> Task :loan-marketplace:classes UP-TO-DATE
+> Task :lending-dashboard:compileJava FROM-CACHE
+> Task :lending-dashboard:classes UP-TO-DATE
+> Task :merchant-bnpl:compileJava FROM-CACHE
+> Task :merchant-bnpl:classes UP-TO-DATE
+> Task :loan-marketplace:jar UP-TO-DATE
+> Task :merchant-bnpl:jar UP-TO-DATE
+> Task :lending-dashboard:jar UP-TO-DATE
+> Task :lending-runtime:compileJava UP-TO-DATE
+> Task :lending-runtime:classes UP-TO-DATE
+> Task :lending-runtime:compileTestJava
+> Task :lending-runtime:testClasses
+Java HotSpot(TM) 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+
+> Task :lending-runtime:test
+
+LendingRuntimeIntegrationTest > executesLnJ1BnplAndConsumerLoanDisclosureAndInstalmentPlanJourney() FAILED
+    java.lang.AssertionError at LendingRuntimeIntegrationTest.java:490
+
+2026-12-05 23:38:11,569 [SpringApplicationShutdownHook] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-05 23:38:11,576 [SpringApplicationShutdownHook] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Shutdown initiated...
+2026-12-05 23:38:11,578 [SpringApplicationShutdownHook] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Shutdown completed.
+
+> Task :lending-runtime:test FAILED
+
+1 test completed, 1 failed
+
+[Incubating] Problems report is available at: file://$HOME/grok-handover/worktrees/lend-proof/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':lending-runtime:test'.
+> There were failing tests. See the report at: file://$HOME/grok-handover/worktrees/lend-proof/lending-runtime/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 35s
+10 actionable tasks: 2 executed, 3 from cache, 5 up-to-date
+Configuration cache entry stored.
+GRADLE_EXIT_CODE=1
+
+=== JUnit Failure Detail ===
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.loanmanagement.runtime.LendingRuntimeIntegrationTest" tests="1" skipped="0" failures="1" errors="0" timestamp="2026-12-05T19:38:09.843Z" hostname="MacBook-Pro-6.local" time="1.377">
+  <properties/>
+  <testcase name="executesLnJ1BnplAndConsumerLoanDisclosureAndInstalmentPlanJourney()" classname="com.loanmanagement.runtime.LendingRuntimeIntegrationTest" time="1.377">
+    <failure message="java.lang.AssertionError: Status expected:&lt;201&gt; but was:&lt;404&gt;" type="java.lang.AssertionError">java.lang.AssertionError: Status expected:&lt;201&gt; but was:&lt;404&gt;
+	at org.springframework.test.util.AssertionErrors.fail(AssertionErrors.java:61)
+	at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:128)
+	at org.springframework.test.web.servlet.result.StatusResultMatchers.lambda$matcher$9(StatusResultMatchers.java:640)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:214)
+	at com.loanmanagement.runtime.LendingRuntimeIntegrationTest.executesLnJ1BnplAndConsumerLoanDisclosureAndInstalmentPlanJourney(LendingRuntimeIntegrationTest.java:490)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)

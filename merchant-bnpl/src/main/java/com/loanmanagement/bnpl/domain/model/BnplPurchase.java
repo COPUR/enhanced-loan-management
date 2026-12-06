@@ -88,6 +88,32 @@ public class BnplPurchase {
                 instalments);
     }
 
+    public static BnplPurchase rehydrate(
+            BnplPurchaseId purchaseId,
+            BnplLimitId limitId,
+            String merchantId,
+            String orderId,
+            long principalMinorUnits,
+            String currency,
+            int instalmentsCount,
+            BnplFundingRail fundingRail,
+            String fundingRef,
+            Instant createdAt,
+            List<BnplInstalment> schedule) {
+        return new BnplPurchase(
+                Objects.requireNonNull(purchaseId, "purchaseId must not be null"),
+                Objects.requireNonNull(limitId, "limitId must not be null"),
+                Objects.requireNonNull(merchantId, "merchantId must not be null"),
+                Objects.requireNonNull(orderId, "orderId must not be null"),
+                principalMinorUnits,
+                Objects.requireNonNull(currency, "currency must not be null"),
+                instalmentsCount,
+                Objects.requireNonNull(fundingRail, "fundingRail must not be null"),
+                Objects.requireNonNull(fundingRef, "fundingRef must not be null"),
+                Objects.requireNonNull(createdAt, "createdAt must not be null"),
+                Objects.requireNonNull(schedule, "schedule must not be null"));
+    }
+
     public BnplPurchaseId getPurchaseId() {
         return purchaseId;
     }

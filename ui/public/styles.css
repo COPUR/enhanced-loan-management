@@ -346,6 +346,11 @@
   gap: var(--space-4);
 }
 
+.spotlight-card[hidden],
+[hidden] {
+  display: none !important;
+}
+
 .spotlight-header {
   display: flex;
   align-items: flex-start;

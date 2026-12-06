@@ -1,0 +1,67 @@
+server:
+  port: ${PORT:8080}
+  address: 0.0.0.0
+  forward-headers-strategy: framework
+  shutdown: graceful
+
+spring:
+  application:
+    name: ${APP_NAME:lend-runtime}
+  cloud:
+    compatibility-verifier:
+      enabled: false
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USER}
+    driver-class-name: org.postgresql.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+  web:
+    resources:
+      static-locations: classpath:/static/
+  lifecycle:
+    timeout-per-shutdown-phase: 15s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+lending:
+  dashboard:
+    security:
+      issuer: ${OIDC_ISSUER_URL}
+      audience: ${OIDC_AUDIENCE}
+      jwks-uri: ${OIDC_JWKS_URI:}
+
+lend:
+  runtime:
+    environment-mode: ${APP_ENV:local}
+    auth-mode: ${AUTH_MODE:local-issuer}
+    public-base-url: ${PUBLIC_BASE_URL}
+    issuer-uri: ${OIDC_ISSUER_URL}
+    audience: ${OIDC_AUDIENCE}
+    operator-username: ${OPERATOR_USERNAME}
+    operator-password-sha256: ${OPERATOR_PASSWORD_SHA256}
+    token-ttl-seconds: ${TOKEN_TTL_SECONDS:600}
+    kafka-topic: ${LEND_KAFKA_TOPIC:lend.events.v1}
+    dry-run: ${LEND_DRY_RUN:true}
+
+logging:
+  level:
+    com.loanmanagement: ${LOG_LEVEL:INFO}
+    org.springframework.security: ${SECURITY_LOG_LEVEL:WARN}
+  pattern:
+    console: "%d{ISO8601} [%thread] %-5level %logger{36} - %msg%n"
