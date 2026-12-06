@@ -6,11 +6,14 @@ import com.loanmanagement.runtime.wallet.LendWalletLoanService.CreateDisclosureR
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.DisburseLoanRequest;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.DisclosureView;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.KycStatusRequest;
+import com.loanmanagement.runtime.wallet.LendWalletLoanService.LoanDetailView;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.LoanDisbursementView;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.LoanInstalmentView;
+import com.loanmanagement.runtime.wallet.LendWalletLoanService.LoanPaymentRequest;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.OpenWalletRequest;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.OrderPaymentRequest;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.WalletDomainException;
+import com.loanmanagement.runtime.wallet.LendWalletLoanService.WalletStateRequest;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.WalletTxnView;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.WalletView;
 import java.util.List;
@@ -18,9 +21,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -60,6 +65,14 @@ public class LendWalletLoanController {
     @GetMapping("/wallets/{walletId}")
     public ResponseEntity<WalletView> getWallet(@PathVariable("walletId") String walletId) {
         return ResponseEntity.ok(service.getWallet(walletId));
+    }
+
+    @PatchMapping("/acceptance/wallets/{walletId}/state")
+    @PreAuthorize("hasAuthority('SCOPE_lend.wallet.write')")
+    public ResponseEntity<WalletView> updateWalletState(
+            @PathVariable("walletId") String walletId,
+            @RequestBody WalletStateRequest req) {
+        return ResponseEntity.ok(service.updateWalletState(walletId, req != null ? req.status() : null));
     }
 
     @PostMapping("/wallets/{walletId}/top-ups")
@@ -120,6 +133,25 @@ public class LendWalletLoanController {
     @GetMapping("/loans/{loanId}/instalments")
     public ResponseEntity<List<LoanInstalmentView>> getLoanInstalments(@PathVariable("loanId") String loanId) {
         return ResponseEntity.ok(service.getLoanInstalments(loanId));
+    }
+
+    @GetMapping("/loans/{loanId}")
+    @PreAuthorize("hasAnyAuthority('SCOPE_lend.loan.read', 'SCOPE_lend.dashboard.read')")
+    public ResponseEntity<LoanDetailView> getLoanDetail(
+            Authentication authentication,
+            @PathVariable("loanId") String loanId) {
+        return ResponseEntity.ok(service.getLoanDetail(loanId, tenantOf(authentication)));
+    }
+
+    @PostMapping("/loans/{loanId}/payments")
+    @PreAuthorize("hasAuthority('SCOPE_lend.loan.write')")
+    public ResponseEntity<LoanDetailView> payLoan(
+            Authentication authentication,
+            @PathVariable("loanId") String loanId,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader(value = "traceparent", required = false) String traceparent,
+            @RequestBody LoanPaymentRequest req) {
+        return ResponseEntity.ok(service.payLoan(loanId, req, idempotencyKey, traceparent, tenantOf(authentication)));
     }
 
     @ExceptionHandler(WalletDomainException.class)

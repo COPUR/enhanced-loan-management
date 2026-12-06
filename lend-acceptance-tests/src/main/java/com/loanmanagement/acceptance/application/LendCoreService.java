@@ -457,22 +457,44 @@ public class LendCoreService {
                 h.termMonths(), h.totalRepaymentMinor(), h.outstandingMinor(), h.status(), installments);
     }
 
+    @Transactional(readOnly = true)
+    public List<LoanSummaryView> listLoans(String customerRef, String status) {
+        String trimmedCustomer = (customerRef != null && !customerRef.isBlank()) ? customerRef.trim() : null;
+        String trimmedStatus = (status != null && !status.isBlank()) ? status.trim().toUpperCase() : null;
+        StringBuilder sql = new StringBuilder("SELECT loan_id FROM lend_loans WHERE 1=1");
+        java.util.List<Object> params = new java.util.ArrayList<>();
+        if (trimmedCustomer != null) {
+            sql.append(" AND customer_ref = ?");
+            params.add(trimmedCustomer);
+        }
+        if (trimmedStatus != null) {
+            sql.append(" AND status = ?");
+            params.add(trimmedStatus);
+        }
+        sql.append(" ORDER BY created_at ASC, loan_id ASC");
+        List<String> loanIds = jdbcTemplate.queryForList(sql.toString(), String.class, params.toArray());
+        return loanIds.stream().map(this::getLoan).toList();
+    }
+
     public LoanSummaryView payLoan(
             String loanId,
             LoanPaymentRequest req,
             String idempotencyKey,
             String traceparent,
             String mandateId) {
-        LoanSummaryView current = getLoan(loanId);
-        if (req.amountMinor() > current.outstandingMinor()) {
-            throw new OverpaymentNotAllowedException(
-                    "Payment " + req.amountMinor() + " exceeds remaining payoff balance " + current.outstandingMinor());
-        }
-
         String hash = sha256("LOAN_PAY|" + loanId + "|" + req.amountMinor() + "|" + req.currency());
         Optional<LoanSummaryView> replay = findIdempotent(idempotencyKey, hash, LoanSummaryView.class);
         if (replay.isPresent()) {
             return replay.get();
+        }
+
+        LoanSummaryView current = getLoan(loanId);
+        if (req.amountMinor() <= 0) {
+            throw new OverpaymentNotAllowedException("Payment amount must be positive");
+        }
+        if (current.outstandingMinor() == 0L || req.amountMinor() > current.outstandingMinor()) {
+            throw new OverpaymentNotAllowedException(
+                    "Payment " + req.amountMinor() + " exceeds remaining payoff balance " + current.outstandingMinor());
         }
 
         long remainingAfter = current.outstandingMinor() - req.amountMinor();

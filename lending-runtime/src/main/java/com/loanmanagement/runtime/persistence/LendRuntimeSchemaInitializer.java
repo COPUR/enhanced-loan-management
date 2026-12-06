@@ -276,6 +276,30 @@ public class LendRuntimeSchemaInitializer {
                     occurred_at TIMESTAMP WITH TIME ZONE NOT NULL
                 )
                 """);
+        jdbcTemplate.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_lend_mkt_disb_req_offer
+                    ON lend_marketplace_disbursements (request_id, offer_id)
+                """);
+        jdbcTemplate.execute("ALTER TABLE lend_loans ADD COLUMN IF NOT EXISTS paid_off_at TIMESTAMP WITH TIME ZONE");
+        jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS lend_loan_payments (
+                    payment_id VARCHAR(64) PRIMARY KEY,
+                    loan_id VARCHAR(64) NOT NULL,
+                    tenant_id VARCHAR(64) NOT NULL,
+                    idempotency_key VARCHAR(128) NOT NULL,
+                    amount_minor BIGINT NOT NULL,
+                    currency VARCHAR(3) NOT NULL,
+                    outstanding_before_minor BIGINT NOT NULL,
+                    outstanding_after_minor BIGINT NOT NULL,
+                    payment_kind VARCHAR(24) NOT NULL,
+                    status VARCHAR(24) NOT NULL,
+                    created_at TIMESTAMP WITH TIME ZONE NOT NULL
+                )
+                """);
+        jdbcTemplate.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_lend_loan_payments_idem
+                    ON lend_loan_payments (tenant_id, loan_id, idempotency_key)
+                """);
         seedInitialDataIfEmpty();
         seedMarketplaceExpiredFixtureIfMissing();
     }

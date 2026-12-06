@@ -22,7 +22,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -31,6 +33,7 @@ public class LendWalletLoanService {
 
     private static final Duration IDEM_TTL = Duration.ofHours(24);
     private static final String REDIS_IDEM_PREFIX = "lend:core:idem:";
+    private static final Set<String> ALLOWED_WALLET_STATES = Set.of("ACTIVE", "CLOSED", "FROZEN", "SUSPENDED");
 
     private final JdbcTemplate jdbcTemplate;
     private final StringRedisTemplate redisTemplate;
@@ -132,6 +135,24 @@ public class LendWalletLoanService {
             throw new WalletDomainException(404, "WALLET_NOT_FOUND", "Wallet not found: " + walletId);
         }
         return rows.get(0);
+    }
+
+    @Transactional
+    public WalletView updateWalletState(String walletId, String status) {
+        if (status == null || status.isBlank()) {
+            throw new WalletDomainException(400, "INVALID_WALLET_STATUS", "Wallet status must not be blank");
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_WALLET_STATES.contains(normalized)) {
+            throw new WalletDomainException(400, "INVALID_WALLET_STATUS", "Unsupported wallet status: " + normalized);
+        }
+        int updated = jdbcTemplate.update(
+                "UPDATE lend_wallets SET status = ?, updated_at = ? WHERE wallet_id = ?",
+                normalized, Timestamp.from(Instant.now()), walletId);
+        if (updated == 0) {
+            throw new WalletDomainException(404, "WALLET_NOT_FOUND", "Wallet not found: " + walletId);
+        }
+        return getWallet(walletId);
     }
 
     @Transactional
@@ -415,6 +436,159 @@ public class LendWalletLoanService {
                 loanId);
     }
 
+    @Transactional(readOnly = true)
+    public LoanDetailView getLoanDetail(String loanId, String tenantId) {
+        return loadLoanDetail(loanId, effectiveTenant(tenantId), false);
+    }
+
+    @Transactional(noRollbackFor = WalletDomainException.class)
+    public LoanDetailView payLoan(
+            String loanId,
+            LoanPaymentRequest req,
+            String idempotencyKey,
+            String traceparent,
+            String tenantId) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new WalletDomainException(400, "INVALID_REQUEST", "Idempotency-Key header is required");
+        }
+        if (req == null || req.amountMinor() <= 0) {
+            throw new WalletDomainException(400, "INVALID_AMOUNT", "Payment amountMinor must be positive");
+        }
+        if (req.currency() == null || !req.currency().trim().matches("^[A-Z]{3}$")) {
+            throw new WalletDomainException(400, "INVALID_CURRENCY", "Currency must be a 3-letter ISO code");
+        }
+        String effectiveTenant = effectiveTenant(tenantId);
+        String normalizedCurrency = req.currency().trim().toUpperCase(Locale.ROOT);
+        String hash = sha256("LOAN_PAY|" + effectiveTenant + "|" + loanId + "|"
+                + req.amountMinor() + "|" + normalizedCurrency + "|" + Boolean.TRUE.equals(req.payoff()));
+        Optional<LoanDetailView> replay = findIdempotent(effectiveTenant, idempotencyKey, hash, LoanDetailView.class);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+
+        LoanDetailView current = loadLoanDetail(loanId, effectiveTenant, true);
+        if (!current.currency().equalsIgnoreCase(normalizedCurrency)) {
+            throw new WalletDomainException(422, "CURRENCY_MISMATCH",
+                    "Loan currency " + current.currency() + " does not match payment currency " + normalizedCurrency);
+        }
+        if (current.outstandingMinor() == 0L
+                || LoanStatus.FULLY_PAID.name().equalsIgnoreCase(current.status())
+                || LoanStatus.CLOSED.name().equalsIgnoreCase(current.status())
+                || req.amountMinor() > current.outstandingMinor()) {
+            throw new WalletDomainException(422, "OVERPAYMENT_NOT_ALLOWED",
+                    "Payment " + req.amountMinor() + " exceeds remaining payoff balance " + current.outstandingMinor());
+        }
+        if (Boolean.TRUE.equals(req.payoff()) && req.amountMinor() != current.outstandingMinor()) {
+            throw new WalletDomainException(422, "PAYOFF_AMOUNT_MISMATCH",
+                    "Full payoff requires exact remaining balance " + current.outstandingMinor());
+        }
+
+        long remainingAfter = current.outstandingMinor() - req.amountMinor();
+        boolean fullPayoff = remainingAfter == 0L;
+        Instant now = Instant.now();
+        Timestamp nowTs = Timestamp.from(now);
+
+        if (fullPayoff) {
+            jdbcTemplate.update("""
+                    UPDATE lend_loans
+                    SET outstanding_minor = 0, status = 'FULLY_PAID', paid_instalments = term_months,
+                        due_instalments = 0, days_past_due = 0, paid_off_at = ?
+                    WHERE loan_id = ? AND tenant_id = ?
+                    """, nowTs, loanId, effectiveTenant);
+            jdbcTemplate.update("""
+                    UPDATE lend_loan_instalments
+                    SET status = 'PAID'
+                    WHERE loan_id = ? AND tenant_id = ? AND status <> 'PAID'
+                    """, loanId, effectiveTenant);
+        } else {
+            jdbcTemplate.update("""
+                    UPDATE lend_loans
+                    SET outstanding_minor = ?
+                    WHERE loan_id = ? AND tenant_id = ?
+                    """, remainingAfter, loanId, effectiveTenant);
+        }
+
+        jdbcTemplate.update("""
+                INSERT INTO lend_loan_payments (
+                    payment_id, loan_id, tenant_id, idempotency_key, amount_minor, currency,
+                    outstanding_before_minor, outstanding_after_minor, payment_kind, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'APPLIED', ?)
+                """,
+                "LPAY-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT),
+                loanId, effectiveTenant, idempotencyKey, req.amountMinor(), normalizedCurrency,
+                current.outstandingMinor(), remainingAfter, fullPayoff ? "EARLY_PAYOFF" : "PARTIAL", nowTs);
+
+        if (fullPayoff) {
+            String payloadJson;
+            try {
+                payloadJson = objectMapper.writeValueAsString(new LoanFullyPaidEventPayload(
+                        loanId, current.customerRef(), current.totalRepaymentMinor(), current.currency(), now.toString()));
+            } catch (Exception ex) {
+                throw new IllegalStateException("Failed to serialize LoanFullyPaid event", ex);
+            }
+            publishEvent("evt.ln.loan.fully-paid.v1", effectiveTenant, loanId, traceparent, payloadJson);
+        }
+
+        LoanDetailView updated = loadLoanDetail(loanId, effectiveTenant, false);
+        saveIdempotent(effectiveTenant, idempotencyKey, hash, updated);
+        return updated;
+    }
+
+    private LoanDetailView loadLoanDetail(String loanId, String tenantId, boolean forUpdate) {
+        String lockClause = forUpdate ? " FOR UPDATE" : "";
+        List<LoanDetailView> rows = jdbcTemplate.query("""
+                SELECT loan_id, customer_ref, currency, principal_minor, term_months,
+                       total_repayment_minor, outstanding_minor, status, paid_off_at
+                FROM lend_loans
+                WHERE loan_id = ? AND tenant_id = ?
+                """ + lockClause,
+                (rs, rowNum) -> {
+                    long outstanding = rs.getLong("outstanding_minor");
+                    Timestamp paidOffTs = rs.getTimestamp("paid_off_at");
+                    return new LoanDetailView(
+                            rs.getString("loan_id"),
+                            rs.getString("customer_ref"),
+                            rs.getString("currency"),
+                            rs.getLong("principal_minor"),
+                            rs.getInt("term_months"),
+                            rs.getLong("total_repayment_minor"),
+                            outstanding,
+                            outstanding,
+                            rs.getString("status"),
+                            paidOffTs != null ? paidOffTs.toInstant().toString() : null,
+                            List.of());
+                },
+                loanId, tenantId);
+        if (rows.isEmpty()) {
+            throw new WalletDomainException(404, "LOAN_NOT_FOUND", "Loan not found: " + loanId);
+        }
+        LoanDetailView header = rows.getFirst();
+        List<LoanServicingInstallmentView> installments = jdbcTemplate.query("""
+                SELECT instalment_no, due_date, amount_minor, status
+                FROM lend_loan_instalments
+                WHERE loan_id = ? AND tenant_id = ?
+                ORDER BY instalment_no ASC
+                """,
+                (rs, rowNum) -> new LoanServicingInstallmentView(
+                        rs.getInt("instalment_no"),
+                        rs.getDate("due_date").toLocalDate().toString(),
+                        rs.getLong("amount_minor"),
+                        rs.getString("status")),
+                loanId, tenantId);
+        return new LoanDetailView(
+                header.loanId(),
+                header.customerRef(),
+                header.currency(),
+                header.principalMinor(),
+                header.termMonths(),
+                header.totalRepaymentMinor(),
+                header.outstandingMinor(),
+                header.payoffAmountMinor(),
+                header.status(),
+                header.paidOffAtUtc(),
+                installments);
+    }
+
     private void persistLoanInstalmentSchedule(
             String loanId,
             String tenantId,
@@ -555,9 +729,11 @@ public class LendWalletLoanService {
     }
 
     public record KycStatusRequest(boolean kycPassed) {}
+    public record WalletStateRequest(String status) {}
     public record OpenWalletRequest(String walletId, String customerRef, String currency) {}
     public record AmountRequest(long amountMinor, String currency, String source) {}
     public record OrderPaymentRequest(String orderId, long amountMinor, String currency) {}
+    public record LoanPaymentRequest(long amountMinor, String currency, Boolean payoff) {}
     public record CreateDisclosureRequest(
             String offerRef, String customerRef, String currency, long principalMinor, int termMonths, int monthlyRateBps) {}
     public record DisburseLoanRequest(
@@ -576,6 +752,14 @@ public class LendWalletLoanService {
     public record LoanInstalmentView(
             int instalmentNumber, String dueDate, long amountMinor, long principalMinor,
             long interestMinor, long bsmvMinor, long kkdfMinor, String status) {}
+    public record LoanServicingInstallmentView(
+            int installmentNumber, String dueDate, long amountMinor, String status) {}
+    public record LoanDetailView(
+            String loanId, String customerRef, String currency, long principalMinor, int termMonths,
+            long totalRepaymentMinor, long outstandingMinor, long payoffAmountMinor,
+            String status, String paidOffAtUtc, List<LoanServicingInstallmentView> installments) {}
+    private record LoanFullyPaidEventPayload(
+            String loanId, String customerRef, long totalPaidMinor, String currency, String paidOffAtUtc) {}
 
     public static class WalletDomainException extends RuntimeException {
         private final int status;

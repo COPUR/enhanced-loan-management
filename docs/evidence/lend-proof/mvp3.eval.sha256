@@ -1,0 +1,4 @@
+006e0904fb42771cabdf6bb7356b009407efa75af35acf8211e10ef2d733905d  src/test/resources/features/lend/06_ln_j3_compensation_payoff.feature
+8805e6993d0d651cc4f766104e15141f2356be0fb0a1040e5f10de8d71b23e80  lend-acceptance-tests/src/test/java/com/loanmanagement/acceptance/steps/LnJ3CompSteps.java
+ae744f307db38f04fc31f9909c6295e4f48be2a0d12a61effbb27dd8ae9cb3bc  docs/evidence/lend-proof/ln-j3-comp-fixtures.json
+88830893d9d1fdc2142c66a8854eb0609a445579b511fc068c4a6b7a66a5cf02  ui/tests/e2e/ln-j3-comp-journey.mjs

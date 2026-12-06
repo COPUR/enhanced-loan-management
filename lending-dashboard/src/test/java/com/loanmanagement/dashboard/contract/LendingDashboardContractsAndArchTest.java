@@ -37,6 +37,8 @@ class LendingDashboardContractsAndArchTest {
                 "/api/v1/lend/dashboard/summary",
                 "/api/v1/wallets",
                 "/api/v1/loans",
+                "/api/v1/loans/{loanId}",
+                "/api/v1/loans/{loanId}/payments",
                 "/api/v1/lend/mcp/hitl-approvals",
                 "/api/v1/lend/mcp/hitl-approvals/{approvalId}/decide");
 
@@ -69,6 +71,9 @@ class LendingDashboardContractsAndArchTest {
                 "WalletListResponse",
                 "LoanSummaryView",
                 "LoanListResponse",
+                "LoanPaymentRequest",
+                "LoanServicingInstallmentView",
+                "LoanDetailView",
                 "InstalmentScheduleItemView",
                 "HitlOfferApprovalView",
                 "HitlApprovalListResponse",

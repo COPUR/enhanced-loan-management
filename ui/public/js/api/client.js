@@ -3,6 +3,8 @@ export const OPENAPI_ENDPOINTS = {
     dashboardSummary: "/api/v1/lend/dashboard/summary",
     wallets: "/api/v1/wallets",
     loans: "/api/v1/loans",
+    loanDetail: "/api/v1/loans/{loanId}",
+    loanPayments: "/api/v1/loans/{loanId}/payments",
     hitlApprovals: "/api/v1/lend/mcp/hitl-approvals",
     decideHitlApproval: "/api/v1/lend/mcp/hitl-approvals/{approvalId}/decide",
 };
@@ -68,9 +70,22 @@ export class LendingDashboardApiClient {
         const query = status ? `?status=${encodeURIComponent(status)}` : "";
         return this.request("GET", `${OPENAPI_ENDPOINTS.wallets}${query}`);
     }
-    async listLoans(status) {
-        const query = status ? `?status=${encodeURIComponent(status)}` : "";
-        return this.request("GET", `${OPENAPI_ENDPOINTS.loans}${query}`);
+    async listLoans(status, customerRef) {
+        const params = new URLSearchParams();
+        if (status)
+            params.set("status", status);
+        if (customerRef)
+            params.set("customerRef", customerRef);
+        const qs = params.toString();
+        return this.request("GET", `${OPENAPI_ENDPOINTS.loans}${qs ? `?${qs}` : ""}`);
+    }
+    async getLoanDetail(loanId) {
+        const path = OPENAPI_ENDPOINTS.loanDetail.replace("{loanId}", encodeURIComponent(loanId));
+        return this.request("GET", path);
+    }
+    async payLoan(loanId, payload, idempotencyKey = generateIdempotencyKey("lnpay")) {
+        const path = OPENAPI_ENDPOINTS.loanPayments.replace("{loanId}", encodeURIComponent(loanId));
+        return this.request("POST", path, payload, idempotencyKey);
     }
     async listHitlApprovals(status) {
         const query = status ? `?status=${encodeURIComponent(status)}` : "";

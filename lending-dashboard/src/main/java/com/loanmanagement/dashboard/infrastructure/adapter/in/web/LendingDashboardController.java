@@ -78,12 +78,13 @@ public class LendingDashboardController {
     public ResponseEntity<LoanListResponse> listLoans(
             Authentication authentication,
             @RequestParam(value = "status", required = false) LoanStatus status,
+            @RequestParam(value = "customerRef", required = false) String customerRef,
             @RequestHeader("X-FAPI-Interaction-ID") String interactionId,
             @RequestHeader("traceparent") String traceparent) {
         AuthenticatedCaller caller = resolveCaller(authentication);
         return ResponseEntity.ok()
                 .headers(tracingHeaders(interactionId, traceparent))
-                .body(dashboardService.listLoans(caller, status));
+                .body(dashboardService.listLoans(caller, status, customerRef));
     }
 
     @GetMapping("/api/v1/lend/mcp/hitl-approvals")

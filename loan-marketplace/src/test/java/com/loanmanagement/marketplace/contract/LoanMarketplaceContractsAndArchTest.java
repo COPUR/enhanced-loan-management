@@ -3,6 +3,7 @@ package com.loanmanagement.marketplace.contract;
 import com.loanmanagement.marketplace.application.exception.OfferExpiredException;
 import com.loanmanagement.marketplace.application.exception.WalletDisbursementCompensationException;
 import com.loanmanagement.marketplace.application.service.LoanMarketplaceService;
+import com.loanmanagement.marketplace.domain.port.FamilyWalletCreditPort;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -64,7 +65,8 @@ class LoanMarketplaceContractsAndArchTest {
                 "evt.ln.loan.disbursed.v1",
                 "evt.wallet.credited.v1",
                 "wallet.credit.failed.v1",
-                "evt.ln.loan.disbursement-compensated.v1");
+                "evt.ln.loan.disbursement-compensated.v1",
+                "evt.ln.loan.fully-paid.v1");
 
         String manifest = Files.readString(root.resolve("api-manifest.yaml"));
         assertThat(manifest).contains("api/openapi/loan-marketplace-v1.yaml");
@@ -77,7 +79,8 @@ class LoanMarketplaceContractsAndArchTest {
         assertThat(transactional).isNotNull();
         assertThat(transactional.noRollbackFor()).contains(
                 OfferExpiredException.class,
-                WalletDisbursementCompensationException.class);
+                WalletDisbursementCompensationException.class,
+                FamilyWalletCreditPort.WalletCreditException.class);
     }
 
     @Test

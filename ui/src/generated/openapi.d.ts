@@ -72,6 +72,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/loans/{loanId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve a disbursed loan balance, payoff amount, and instalment schedule */
+        get: operations["getLoanById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loans/{loanId}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Repay or settle a loan early with strict overpayment guard */
+        post: operations["payLoan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lend/mcp/hitl-approvals": {
         parameters: {
             query?: never;
@@ -224,7 +258,7 @@ export interface components {
             /** Format: date */
             nextInstalmentDueDate: string;
             /** @enum {string} */
-            status: "ACTIVE" | "SUSPENDED";
+            status: "ACTIVE" | "SUSPENDED" | "CLOSED" | "FROZEN";
         };
         WalletListResponse: {
             items: components["schemas"]["WalletSummaryView"][];
@@ -249,7 +283,41 @@ export interface components {
             /** @enum {string} */
             delinquencyBucket: "CURRENT" | "DPD_1_29" | "PAR_30_PLUS";
             /** @enum {string} */
-            status: "ACTIVE" | "PENDING_HITL" | "DELINQUENT" | "CLOSED" | "DECLINED";
+            status: "ACTIVE" | "DISBURSED" | "PENDING_HITL" | "DELINQUENT" | "CLOSED" | "DECLINED" | "FULLY_PAID";
+        };
+        LoanPaymentRequest: {
+            /** Format: int64 */
+            amountMinor: number;
+            currency: string;
+            payoff?: boolean;
+        };
+        LoanServicingInstallmentView: {
+            installmentNumber: number;
+            /** Format: date */
+            dueDate: string;
+            /** Format: int64 */
+            amountMinor: number;
+            /** @enum {string} */
+            status: "SCHEDULED" | "PAID" | "OVERDUE";
+        };
+        LoanDetailView: {
+            loanId: string;
+            customerRef: string;
+            currency: string;
+            /** Format: int64 */
+            principalMinor: number;
+            termMonths: number;
+            /** Format: int64 */
+            totalRepaymentMinor: number;
+            /** Format: int64 */
+            outstandingMinor: number;
+            /** Format: int64 */
+            payoffAmountMinor: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "DISBURSED" | "PENDING_HITL" | "DELINQUENT" | "CLOSED" | "DECLINED" | "FULLY_PAID";
+            /** Format: date-time */
+            paidOffAtUtc?: string | null;
+            installments: components["schemas"]["LoanServicingInstallmentView"][];
         };
         LoanListResponse: {
             items: components["schemas"]["LoanSummaryView"][];
@@ -403,7 +471,7 @@ export interface operations {
     listWallets: {
         parameters: {
             query?: {
-                status?: "ACTIVE" | "SUSPENDED";
+                status?: "ACTIVE" | "SUSPENDED" | "CLOSED" | "FROZEN";
             };
             header: {
                 Authorization: components["parameters"]["AuthorizationHeader"];
@@ -435,7 +503,8 @@ export interface operations {
     listLoans: {
         parameters: {
             query?: {
-                status?: "ACTIVE" | "PENDING_HITL" | "DELINQUENT" | "CLOSED" | "DECLINED";
+                status?: "ACTIVE" | "DISBURSED" | "PENDING_HITL" | "DELINQUENT" | "CLOSED" | "DECLINED" | "FULLY_PAID";
+                customerRef?: string;
             };
             header: {
                 Authorization: components["parameters"]["AuthorizationHeader"];
@@ -462,6 +531,79 @@ export interface operations {
             400: components["responses"]["ProblemResponse"];
             401: components["responses"]["ProblemResponse"];
             403: components["responses"]["ProblemResponse"];
+        };
+    };
+    getLoanById: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+            };
+            path: {
+                loanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Loan servicing detail */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanDetailView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+        };
+    };
+    payLoan: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                loanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanPaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated loan servicing detail after payment or early payoff */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanDetailView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
         };
     };
     listHitlOfferApprovals: {

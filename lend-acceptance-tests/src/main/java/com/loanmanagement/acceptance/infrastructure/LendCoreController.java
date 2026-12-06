@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -141,6 +142,15 @@ public class LendCoreController {
         return ResponseEntity.status(HttpStatus.CREATED).body(lendCoreService.disburseLoan(req));
     }
 
+    @GetMapping("/loans")
+    @PreAuthorize("hasAnyAuthority('SCOPE_lend.loan.read', 'SCOPE_lend.dashboard.read')")
+    public ResponseEntity<AcceptanceLoanListResponse> listLoans(
+            @RequestParam(value = "customerRef", required = false) String customerRef,
+            @RequestParam(value = "status", required = false) String status) {
+        List<LoanSummaryView> items = lendCoreService.listLoans(customerRef, status);
+        return ResponseEntity.ok(new AcceptanceLoanListResponse(items, items.size()));
+    }
+
     @GetMapping("/loans/{loanId}")
     @PreAuthorize("hasAuthority('SCOPE_lend.loan.read')")
     public ResponseEntity<LoanSummaryView> getLoan(@PathVariable("loanId") String loanId) {
@@ -162,5 +172,8 @@ public class LendCoreController {
             @RequestHeader(value = "X-Agent-Mandate-ID", required = false) String mandateId,
             @Valid @RequestBody LoanPaymentRequest req) {
         return ResponseEntity.ok(lendCoreService.payLoan(loanId, req, idempotencyKey, traceparent, mandateId));
+    }
+
+    public record AcceptanceLoanListResponse(List<LoanSummaryView> items, int totalCount) {
     }
 }
