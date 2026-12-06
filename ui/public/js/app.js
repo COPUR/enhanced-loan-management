@@ -124,9 +124,11 @@ function statusBadgeClass(status) {
         case "OK":
         case "HEALTHY":
         case "ACTIVE":
+        case "DISBURSED":
         case "APPROVED":
         case "CURRENT":
         case "CLOSED":
+        case "FULLY_PAID":
             return "status-ok";
         case "WARN":
         case "DEGRADED":
@@ -138,6 +140,7 @@ function statusBadgeClass(status) {
         case "OUTAGE":
         case "REJECTED":
         case "SUSPENDED":
+        case "FROZEN":
         case "DELINQUENT":
         case "PAR_30_PLUS":
         case "DECLINED":
@@ -353,6 +356,26 @@ function renderWallets() {
     const mobileCards = filtered.map((w) => el("article", { className: "mobile-record-card" }, el("div", { className: "mobile-record-head" }, el("div", undefined, el("h3", { className: "card-title" }, `${w.walletId} · ${w.customerRef}`), el("p", { className: "meta-text" }, `Next instalment ${formatAed(w.nextInstalmentAed, w.currency)} · ${w.nextInstalmentDueDate}`)), buildStatusBadge(w.status)), el("dl", { className: "mobile-record-dl" }, buildDetailPair("Wallet Balance", formatAed(w.balanceAed, w.currency), "tabular-nums"), buildDetailPair("Top-Ups Total", formatAed(w.topUpsTotalAed, w.currency), "tabular-nums"), buildDetailPair("Cashback", formatAed(w.cashbackBalanceAed, w.currency), "tabular-nums"), buildDetailPair("BNPL Utilised", `${w.bnplUtilizationPct.toFixed(1)}%`, "tabular-nums")), buildProgressBar(w.bnplUtilizationPct, `BNPL utilisation for ${w.walletId}`)));
     container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
 }
+async function handleLoanEarlyPayoff(loanId) {
+    clearGlobalError();
+    try {
+        const detail = await apiClient.getLoanDetail(loanId);
+        if (detail.outstandingMinor <= 0) {
+            announce(`Loan ${loanId} is already settled (${detail.status}).`);
+            return;
+        }
+        const paid = await apiClient.payLoan(loanId, {
+            amountMinor: detail.outstandingMinor,
+            currency: detail.currency,
+            payoff: true,
+        });
+        await loadAllData();
+        announce(`Settled loan ${paid.loanId} (${paid.status}).`);
+    }
+    catch (err) {
+        showGlobalError(err);
+    }
+}
 function renderLoans() {
     const container = document.getElementById("loans-collection");
     if (!container)
@@ -364,13 +387,27 @@ function renderLoans() {
         container.replaceChildren(el("div", { className: "empty-state" }, "No loans match the selected status filter."));
         return;
     }
-    const desktopRows = filtered.map((l) => el("tr", undefined, el("td", undefined, el("strong", undefined, l.loanId), el("br"), el("span", { className: "meta-text" }, l.customerRef)), el("td", undefined, l.lenderName), el("td", { className: "tabular-nums" }, formatAed(l.principalAed, l.currency), el("br"), el("span", { className: "meta-text" }, `${l.aprPct.toFixed(1)}% APR`)), el("td", { className: "tabular-nums" }, `${l.paidInstalments} / ${l.totalInstalments} paid`, el("br"), el("span", { className: "meta-text" }, `${formatAed(l.monthlyInstalmentAed, l.currency)}/mo`)), el("td", undefined, buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.delinquencyBucket} (${l.daysPastDue}d)` : "CURRENT")), el("td", undefined, buildStatusBadge(l.status))));
+    const desktopRows = filtered.map((l) => {
+        const canPayoff = l.status === "ACTIVE" || l.status === "DISBURSED" || l.status === "DELINQUENT";
+        let actionCell;
+        if (canPayoff) {
+            const btn = el("button", { type: "button", className: "btn btn-secondary loan-payoff-btn", "data-loan-id": l.loanId }, "Pay Off in Full");
+            btn.addEventListener("click", () => {
+                void handleLoanEarlyPayoff(l.loanId);
+            });
+            actionCell = btn;
+        }
+        else {
+            actionCell = el("span", { className: "meta-text" }, l.status === "FULLY_PAID" ? "Settled" : "Closed");
+        }
+        return el("tr", undefined, el("td", undefined, el("strong", undefined, l.loanId), el("br"), el("span", { className: "meta-text" }, l.customerRef)), el("td", undefined, l.lenderName), el("td", { className: "tabular-nums" }, formatAed(l.principalAed, l.currency), el("br"), el("span", { className: "meta-text" }, `${l.aprPct.toFixed(1)}% APR`)), el("td", { className: "tabular-nums" }, `${l.paidInstalments} / ${l.totalInstalments} paid`, el("br"), el("span", { className: "meta-text" }, `${formatAed(l.monthlyInstalmentAed, l.currency)}/mo`)), el("td", undefined, buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.delinquencyBucket} (${l.daysPastDue}d)` : "CURRENT")), el("td", undefined, buildStatusBadge(l.status)), el("td", undefined, actionCell));
+    });
     const desktopTable = el("div", {
         className: "desktop-table-wrap",
         tabindex: "0",
         role: "region",
         "aria-label": "Loans table",
-    }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Loan & Customer"), el("th", { scope: "col" }, "Lender"), el("th", { scope: "col" }, "Principal & APR"), el("th", { scope: "col" }, "Instalments"), el("th", { scope: "col" }, "Delinquency"), el("th", { scope: "col" }, "Status"))), el("tbody", undefined, ...desktopRows)));
+    }, el("table", { className: "data-table" }, el("thead", undefined, el("tr", undefined, el("th", { scope: "col" }, "Loan & Customer"), el("th", { scope: "col" }, "Lender"), el("th", { scope: "col" }, "Principal & APR"), el("th", { scope: "col" }, "Instalments"), el("th", { scope: "col" }, "Delinquency"), el("th", { scope: "col" }, "Status"), el("th", { scope: "col" }, "Action"))), el("tbody", undefined, ...desktopRows)));
     const mobileCards = filtered.map((l) => el("article", { className: "mobile-record-card" }, el("div", { className: "mobile-record-head" }, el("div", undefined, el("h3", { className: "card-title" }, `${l.loanId} · ${formatAed(l.principalAed, l.currency)}`), el("p", { className: "meta-text" }, `${l.lenderName} · ${l.customerRef}`)), buildStatusBadge(l.status)), el("dl", { className: "mobile-record-dl" }, buildDetailPair("Instalments", `${l.paidInstalments} / ${l.totalInstalments} paid`, "tabular-nums"), buildDetailPair("Monthly", formatAed(l.monthlyInstalmentAed, l.currency), "tabular-nums"), buildDetailPair("APR", `${l.aprPct.toFixed(1)}%`, "tabular-nums"), buildDetailPair("Delinquency", buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.daysPastDue}d DPD` : "CURRENT")))));
     container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
 }

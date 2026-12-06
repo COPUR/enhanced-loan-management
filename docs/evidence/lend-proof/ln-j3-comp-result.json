@@ -1,0 +1,19 @@
+{
+  "journey": "LN-J3-COMP",
+  "baseUrl": "http://localhost:18300",
+  "status": "PASS",
+  "steps": [
+    "step1_unauth_401: PASS",
+    "step2_closed_wallet_prepared: PASS",
+    "step3_api_compensation_retry_idempotency_no_active_loan: PASS",
+    "step4a_overpayment_refused_422_balance_preserved: PASS",
+    "step4b_early_payoff_fully_paid: PASS",
+    "step5_ui_compensation_alert_and_fully_paid_loan: PASS"
+  ],
+  "closedWalletId": "WL-LNJ3-CL-222acd",
+  "compensationRef": "RET-GARANTI-DISB-C5916E9B",
+  "settledLoanId": "LN-LNJ3-222acd",
+  "settledLoanStatus": "FULLY_PAID",
+  "settledLoanOutstandingMinor": 0,
+  "screenshot": "docs/evidence/lend-proof/ln-j3-comp-ui-journey.png"
+}

@@ -32,6 +32,7 @@ import com.loanmanagement.marketplace.domain.event.MarketplaceDomainEvent;
 import com.loanmanagement.marketplace.domain.event.WalletCreditFailedEvent;
 import com.loanmanagement.marketplace.domain.event.WalletCreditedEvent;
 import com.loanmanagement.marketplace.domain.model.BankCode;
+import com.loanmanagement.marketplace.domain.model.DisbursementStatus;
 import com.loanmanagement.marketplace.domain.model.LoanDisbursement;
 import com.loanmanagement.marketplace.domain.model.LoanOfferSession;
 import com.loanmanagement.marketplace.domain.model.LoanRequestId;
@@ -70,7 +71,8 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(noRollbackFor = {
         OfferExpiredException.class,
-        WalletDisbursementCompensationException.class
+        WalletDisbursementCompensationException.class,
+        FamilyWalletCreditPort.WalletCreditException.class
 })
 public class LoanMarketplaceService {
 
@@ -362,6 +364,37 @@ public class LoanMarketplaceService {
                 .findFirst()
                 .orElseThrow(() -> new OfferNotFoundException("Offer not found in session " + requestId + ": " + offerId));
 
+        Optional<LoanDisbursement> existingDisbursementOpt = disbursementRepository.findByRequestIdAndOfferId(
+                LoanRequestId.of(requestId), OfferId.of(offerId));
+        if (existingDisbursementOpt.isPresent()) {
+            LoanDisbursement existing = existingDisbursementOpt.get();
+            if (existing.getStatus() == DisbursementStatus.COMPENSATED_RETURNED_TO_LENDER) {
+                String compRef = existing.getCompensationRef() != null ? existing.getCompensationRef() : "COMP-RECORDED";
+                String failureMessage = "Wallet credit failed for " + existing.getWalletId()
+                        + "; funds returned to " + existing.getBankCode()
+                        + " (compensationRef=" + compRef + ")";
+                idempotencyPort.save(
+                        idempotencyKey,
+                        requestHash,
+                        AcceptReplayOutcome.compensated(existing.getDisbursementId(), compRef, failureMessage));
+                throw new WalletDisbursementCompensationException(existing.getDisbursementId(), compRef, failureMessage);
+            }
+            DisbursementView existingView = new DisbursementView(
+                    existing.getDisbursementId(),
+                    requestId,
+                    offerId,
+                    existing.getBankCode().name(),
+                    existing.getWalletId(),
+                    existing.getAmountMinorUnits(),
+                    existing.getCurrency(),
+                    existing.getBankChannelRef(),
+                    existing.getStatus(),
+                    null,
+                    existing.getOccurredAt());
+            idempotencyPort.save(idempotencyKey, requestHash, AcceptReplayOutcome.succeeded(existingView));
+            return existingView;
+        }
+
         if (session.getStatus() != OfferRequestStatus.OPEN || candidateOffer.getStatus() != OfferStatus.ACTIVE) {
             throw new IllegalStateException("Offer is not eligible for acceptance: " + offerId);
         }
@@ -401,19 +434,6 @@ public class LoanMarketplaceService {
                 acceptedOffer.getCurrency(),
                 bankResult.bankChannelRef(),
                 now);
-        disbursementRepository.save(disbursement);
-
-        LoanDisbursedEvent disbursedEvent = new LoanDisbursedEvent(
-                UUID.randomUUID().toString(),
-                now,
-                disbursementId,
-                requestId,
-                offerId,
-                acceptedOffer.getBankCode().name(),
-                session.getWalletId(),
-                acceptedOffer.getPrincipalMinorUnits(),
-                acceptedOffer.getCurrency());
-        publishEvents(List.of(disbursedEvent), traceparent, mandateId);
 
         try {
             familyWalletCreditPort.creditDisbursedLoan(
@@ -465,6 +485,18 @@ public class LoanMarketplaceService {
             throw new WalletDisbursementCompensationException(disbursementId, compRef, failureMessage);
         }
 
+        disbursementRepository.save(disbursement);
+
+        LoanDisbursedEvent disbursedEvent = new LoanDisbursedEvent(
+                UUID.randomUUID().toString(),
+                now,
+                disbursementId,
+                requestId,
+                offerId,
+                acceptedOffer.getBankCode().name(),
+                session.getWalletId(),
+                acceptedOffer.getPrincipalMinorUnits(),
+                acceptedOffer.getCurrency());
         WalletCreditedEvent walletCreditedEvent = new WalletCreditedEvent(
                 UUID.randomUUID().toString(),
                 now,
@@ -475,7 +507,7 @@ public class LoanMarketplaceService {
                 session.getWalletId(),
                 acceptedOffer.getPrincipalMinorUnits(),
                 acceptedOffer.getCurrency());
-        String lastEventId = publishEvents(List.of(walletCreditedEvent), traceparent, mandateId);
+        String lastEventId = publishEvents(List.of(disbursedEvent, walletCreditedEvent), traceparent, mandateId);
 
         DisbursementView view = new DisbursementView(
                 disbursementId,

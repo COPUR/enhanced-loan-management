@@ -92,7 +92,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [ACTIVE, SUSPENDED]
+            enum: [ACTIVE, SUSPENDED, CLOSED, FROZEN]
         - $ref: '#/components/parameters/AuthorizationHeader'
         - $ref: '#/components/parameters/DpopHeader'
         - $ref: '#/components/parameters/FapiInteractionId'
@@ -130,7 +130,13 @@ paths:
           required: false
           schema:
             type: string
-            enum: [ACTIVE, PENDING_HITL, DELINQUENT, CLOSED, DECLINED]
+            enum: [ACTIVE, DISBURSED, PENDING_HITL, DELINQUENT, CLOSED, DECLINED, FULLY_PAID]
+        - name: customerRef
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
         - $ref: '#/components/parameters/AuthorizationHeader'
         - $ref: '#/components/parameters/DpopHeader'
         - $ref: '#/components/parameters/FapiInteractionId'
@@ -154,6 +160,97 @@ paths:
         '401':
           $ref: '#/components/responses/ProblemResponse'
         '403':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/loans/{loanId}:
+    get:
+      operationId: getLoanById
+      summary: Retrieve a disbursed loan balance, payoff amount, and instalment schedule
+      security:
+        - FAPI2_DPoP: [lend.dashboard.read]
+      parameters:
+        - name: loanId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: Loan servicing detail
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanDetailView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/loans/{loanId}/payments:
+    post:
+      operationId: payLoan
+      summary: Repay or settle a loan early with strict overpayment guard
+      security:
+        - FAPI2_DPoP: [lend.loan.write]
+      parameters:
+        - name: loanId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanPaymentRequest'
+      responses:
+        '200':
+          description: Updated loan servicing detail after payment or early payoff
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanDetailView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
           $ref: '#/components/responses/ProblemResponse'
 
   /api/v1/lend/mcp/hitl-approvals:
@@ -590,7 +687,7 @@ components:
           format: date
         status:
           type: string
-          enum: [ACTIVE, SUSPENDED]
+          enum: [ACTIVE, SUSPENDED, CLOSED, FROZEN]
 
     WalletListResponse:
       type: object
@@ -657,7 +754,95 @@ components:
           enum: [CURRENT, DPD_1_29, PAR_30_PLUS]
         status:
           type: string
-          enum: [ACTIVE, PENDING_HITL, DELINQUENT, CLOSED, DECLINED]
+          enum: [ACTIVE, DISBURSED, PENDING_HITL, DELINQUENT, CLOSED, DECLINED, FULLY_PAID]
+
+    LoanPaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [amountMinor, currency]
+      properties:
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        payoff:
+          type: boolean
+
+    LoanServicingInstallmentView:
+      type: object
+      additionalProperties: false
+      required: [installmentNumber, dueDate, amountMinor, status]
+      properties:
+        installmentNumber:
+          type: integer
+          minimum: 1
+        dueDate:
+          type: string
+          format: date
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        status:
+          type: string
+          enum: [SCHEDULED, PAID, OVERDUE]
+
+    LoanDetailView:
+      type: object
+      additionalProperties: false
+      required:
+        - loanId
+        - customerRef
+        - currency
+        - principalMinor
+        - termMonths
+        - totalRepaymentMinor
+        - outstandingMinor
+        - payoffAmountMinor
+        - status
+        - installments
+      properties:
+        loanId:
+          type: string
+        customerRef:
+          type: string
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        principalMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        termMonths:
+          type: integer
+          minimum: 1
+        totalRepaymentMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        outstandingMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        payoffAmountMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        status:
+          type: string
+          enum: [ACTIVE, DISBURSED, PENDING_HITL, DELINQUENT, CLOSED, DECLINED, FULLY_PAID]
+        paidOffAtUtc:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        installments:
+          type: array
+          items:
+            $ref: '#/components/schemas/LoanServicingInstallmentView'
 
     LoanListResponse:
       type: object

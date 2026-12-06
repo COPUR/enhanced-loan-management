@@ -213,8 +213,8 @@ class LoanMarketplaceServiceTest {
         assertThat(mandatePort.currentDailySpend("MND-COMP")).isZero();
 
         assertThat(outbox.messages).extracting(MarketplaceOutboxMessage::ceType)
+                .doesNotContain("evt.ln.loan.disbursed.v1")
                 .containsSubsequence(
-                        "evt.ln.loan.disbursed.v1",
                         "wallet.credit.failed.v1",
                         "evt.ln.loan.disbursement-compensated.v1");
 
@@ -238,6 +238,25 @@ class LoanMarketplaceServiceTest {
         assertThat(replayEx).isNotNull();
         assertThat(replayEx.getDisbursementId()).isEqualTo(firstEx.getDisbursementId());
         assertThat(replayEx.getCompensationRef()).isEqualTo(firstEx.getCompensationRef());
+        assertThat(approveAndDisburseCalls.get()).isEqualTo(1);
+        assertThat(returnedToLenderRefs).hasSize(1);
+        assertThat(outbox.messages).hasSize(eventsCountAfterFirst);
+        assertThat(mandatePort.currentDailySpend("MND-COMP")).isZero();
+
+        // Retry with a NEW Idempotency-Key MUST ALSO return the original 422 compensation without re-disbursing
+        WalletDisbursementCompensationException newKeyRetryEx = catchThrowableOfType(
+                WalletDisbursementCompensationException.class,
+                () -> service.acceptOfferAndDisburse(
+                        session.requestId(),
+                        session.offers().getFirst().offerId(),
+                        new AcceptOfferCommand(true, "USR-HUMAN-2"),
+                        "idem-mkt-acc-comp2",
+                        null,
+                        "MND-COMP"));
+
+        assertThat(newKeyRetryEx).isNotNull();
+        assertThat(newKeyRetryEx.getDisbursementId()).isEqualTo(firstEx.getDisbursementId());
+        assertThat(newKeyRetryEx.getCompensationRef()).isEqualTo(firstEx.getCompensationRef());
         assertThat(approveAndDisburseCalls.get()).isEqualTo(1);
         assertThat(returnedToLenderRefs).hasSize(1);
         assertThat(outbox.messages).hasSize(eventsCountAfterFirst);
@@ -574,6 +593,15 @@ class LoanMarketplaceServiceTest {
         public LoanDisbursement save(LoanDisbursement disbursement) {
             store.put(disbursement.getDisbursementId(), disbursement);
             return disbursement;
+        }
+
+        @Override
+        public Optional<LoanDisbursement> findByRequestIdAndOfferId(
+                com.loanmanagement.marketplace.domain.model.LoanRequestId requestId,
+                com.loanmanagement.marketplace.domain.model.OfferId offerId) {
+            return store.values().stream()
+                    .filter(d -> d.getRequestId().equals(requestId) && d.getOfferId().equals(offerId))
+                    .findFirst();
         }
     }
 

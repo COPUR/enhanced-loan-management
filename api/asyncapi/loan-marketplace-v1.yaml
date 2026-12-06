@@ -38,9 +38,18 @@ channels:
         $ref: '#/components/messages/WalletCreditFailed'
   loanDisbursementCompensated:
     address: evt.ln.loan.disbursement-compensated.v1
+    description: >
+      Emitted exactly once per failed (requestId, offerId) wallet credit;
+      evt.ln.loan.disbursed.v1 MUST NOT be emitted when wallet credit fails or on retry.
     messages:
       LoanDisbursementCompensated:
         $ref: '#/components/messages/LoanDisbursementCompensated'
+  loanFullyPaid:
+    address: evt.ln.loan.fully-paid.v1
+    description: Emitted once when an early payoff settles remaining loan balance to zero (FULLY_PAID).
+    messages:
+      LoanFullyPaid:
+        $ref: '#/components/messages/LoanFullyPaid'
 operations:
   publishOfferReceived:
     action: send
@@ -66,6 +75,10 @@ operations:
     action: send
     channel:
       $ref: '#/channels/loanDisbursementCompensated'
+  publishLoanFullyPaid:
+    action: send
+    channel:
+      $ref: '#/channels/loanFullyPaid'
 components:
   messages:
     LoanOfferReceived:
@@ -110,6 +123,13 @@ components:
         $ref: '#/components/schemas/CloudEventsHeaders'
       payload:
         $ref: '#/components/schemas/CompensationPayload'
+    LoanFullyPaid:
+      name: LoanFullyPaid
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/CloudEventsHeaders'
+      payload:
+        $ref: '#/components/schemas/LoanFullyPaidPayload'
   schemas:
     CloudEventsHeaders:
       type: object
@@ -177,3 +197,12 @@ components:
         walletId: { type: string }
         reasonCode: { type: string }
         compensationRef: { type: string }
+    LoanFullyPaidPayload:
+      type: object
+      required: [loanId, customerRef, totalPaidMinor, currency, paidOffAtUtc]
+      properties:
+        loanId: { type: string }
+        customerRef: { type: string }
+        totalPaidMinor: { type: integer, format: int64 }
+        currency: { type: string }
+        paidOffAtUtc: { type: string, format: date-time }

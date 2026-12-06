@@ -411,11 +411,11 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon :lend-acceptance-tests:test --rerun-tasks -Dcucumber.filter.tags='@mvp and @smoke'
 
-      - name: Run full @lend MVP + v0.1 ADM-G acceptance suite and JaCoCo >= 85%
+      - name: Run full @mvp/@mvp2/@mvp3 cumulative + v0.1 ADM-G acceptance suite and JaCoCo >= 85%
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='@lend and (not (@adm-prelim or @adm-a or @adm-b or @adm-c or @adm-d or @adm-e or @adm-f or @adm-g or @adm-h) or (@adm-g and @mvp-v0.1))'
+          ./gradlew --no-daemon :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='(@mvp or @mvp2 or @mvp3) and (not (@adm-prelim or @adm-a or @adm-b or @adm-c or @adm-d or @adm-e or @adm-f or @adm-g or @adm-h) or (@adm-g and @mvp-v0.1))'
 
       - name: Score LEND shippability report
         if: always()
@@ -444,3 +444,75 @@ jobs:
             lend-acceptance-tests/build/reports/lend-score.md
             lend-acceptance-tests/build/reports/lend-score.json
           if-no-files-found: warn
+
+  cumulative-regression:
+    name: ci/cumulative-regression
+    runs-on: [self-hosted, linux, copur-free]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 21
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Verify regression manifests and locked grader hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mf in regression/MVP-2.manifest regression/MVP-3.manifest; do
+            test -s "$mf"
+            MF="$mf" python3 - <<'PY'
+          import os, pathlib, sys
+          mf = os.environ["MF"]
+          manifest = pathlib.Path(mf).read_text(encoding="utf-8")
+          entries = [ln.strip() for ln in manifest.splitlines() if ln.strip() and not ln.strip().startswith("#") and not ln.strip().startswith("[")]
+          if len(entries) < 25:
+              print(f"ERROR: {mf} has too few entries ({len(entries)})", file=sys.stderr)
+              sys.exit(1)
+          bad = [ln for ln in entries if not ln.endswith("| PASS")]
+          if bad:
+              print(f"ERROR: Non-PASS entries in {mf}:", file=sys.stderr)
+              for ln in bad:
+                  print(ln, file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified {mf} ({len(entries)} PASS entries).")
+          PY
+          done
+          sha256sum -c docs/evidence/lend-proof/.eval.sha256
+          sha256sum -c docs/evidence/lend-proof/mvp3.eval.sha256
+
+      - name: Run cumulative unit, contract, arch, and integration suites (>= 85% JaCoCo)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mod in loan-marketplace merchant-bnpl lending-dashboard lending-runtime; do
+            echo "Running cumulative check for :${mod}..."
+            ./gradlew --no-daemon ":${mod}:check"
+          done
+
+      - name: Run UI TypeScript, OpenAPI contract, and workflow runner tests
+        env:
+          NPM_CONFIG_CACHE: /tmp/.npm
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix ui ci
+          npm --prefix ui run typecheck
+          npm --prefix ui run test:contract
+          node --test scripts/ci/test/workflow-runners.test.mjs
+
+      - name: Run cumulative @mvp or @mvp2 or @mvp3 acceptance journeys
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='(@mvp or @mvp2 or @mvp3) and (not (@adm-prelim or @adm-a or @adm-b or @adm-c or @adm-d or @adm-e or @adm-f or @adm-g or @adm-h) or (@adm-g and @mvp-v0.1))'

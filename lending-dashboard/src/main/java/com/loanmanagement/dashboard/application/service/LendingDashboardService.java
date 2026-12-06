@@ -129,7 +129,9 @@ public class LendingDashboardService {
 
         int fundedLoansCount = (int) loans.stream()
                 .filter(l -> l.status() == LoanStatus.ACTIVE
+                        || l.status() == LoanStatus.DISBURSED
                         || l.status() == LoanStatus.CLOSED
+                        || l.status() == LoanStatus.FULLY_PAID
                         || l.status() == LoanStatus.DELINQUENT)
                 .count();
         int declinedLoanRecords = (int) loans.stream()
@@ -300,8 +302,12 @@ public class LendingDashboardService {
     }
 
     public LoanListResponse listLoans(AuthenticatedCaller caller, LoanStatus statusFilter) {
+        return listLoans(caller, statusFilter, null);
+    }
+
+    public LoanListResponse listLoans(AuthenticatedCaller caller, LoanStatus statusFilter, String customerRef) {
         Objects.requireNonNull(caller, "caller must not be null");
-        List<LoanSummaryView> items = repository.findLoans(caller.tenantId(), statusFilter).stream()
+        List<LoanSummaryView> items = repository.findLoans(caller.tenantId(), statusFilter, customerRef).stream()
                 .map(l -> new LoanSummaryView(
                         l.loanId(),
                         l.customerRef(),

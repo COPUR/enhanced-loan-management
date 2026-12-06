@@ -1,0 +1,71 @@
+# LEND Family Cumulative Regression Manifest - MVP-3 (LN-J3-COMP + Inherited MVP-1 & MVP-2 / P0 / Unit / Contract / Smoke)
+# Generated: 2026-12-06 | Kaneo: ELMS-51 | Repo: COPUR/enhanced-loan-management
+# Policy: MVP-3 covers full MVP-1 + MVP-2 + MVP-3 feature set and regression suites without test deletion, skip, or weakening.
+
+[mvp1-live-ui-and-api-journeys-inherited]
+LEND-P0 | ui/tests/e2e/lend-p0-journey.mjs (4/4: unauth 401, wrong-cred 401, DPoP UI sign-in + KPIs + HITL apr_501, wallet/loan/BSMV/KKDF API) | PASS
+LN-J1 | ui/tests/e2e/ln-j1-journey.mjs (8/8: unauth 401, wrong-cred 401, DPoP UI Loans view, BNPL limit, APR/BSMV/KKDF disclosure, 6-instalment parity, BNPL purchase, >12 & over-limit refusal) | PASS
+LEND-UI-A11Y-CSP | ui/tests/e2e/run-playwright-verify.mjs (9/9 axe-core WCAG 2.2 AA viewports/states, 0 console/CSP errors, 17 OpenAPI calls) | PASS
+
+[mvp2-live-ui-and-api-journeys-inherited]
+LN-J2-OFFER | ui/tests/e2e/ln-j2-offer-journey.mjs (6/6, .eval.sha256 locked: unauth 401, no-consent 403, missing-disclosure 422, UI consent + disclosure + accept best offer, single wallet credit 2000000 minor units, >15d expired 409) | PASS
+
+[mvp3-live-ui-and-api-journeys]
+LN-J3-COMP | ui/tests/e2e/ln-j3-comp-journey.mjs (6/6, mvp3.eval.sha256 locked: unauth 401, closed-wallet compensation + same/new-key retry + 0 active loans, overpayment 422 balance preserved, early payoff FULLY_PAID + replay, UI compensation alert & FULLY_PAID badge) | PASS
+
+[cucumber-cumulative-acceptance-mvp1-mvp2-mvp3]
+LN-J1-S1 | 01_wallet_everyday_use.feature :: Open, top up, pay and refund (@mvp @smoke @mvp-v0.1) | PASS
+LN-J1-S2 | 01_wallet_everyday_use.feature :: Checkout above the balance is refused (@mvp @regression @mvp-v0.2) | PASS
+LN-J1-S3 | 01_wallet_everyday_use.feature :: Wallet opening is refused without KYC (@mvp @regression @mvp-v0.2) | PASS
+LN-J1-S4 | 01_wallet_everyday_use.feature :: Replayed top-up does not credit twice (@mvp @regression @mvp-v0.1) | PASS
+LN-J1-S5 | 01_wallet_everyday_use.feature :: Refund larger than the original order is refused (@mvp @regression @mvp-v0.3) | PASS
+LN-J2-S1 | 02_instant_loan_to_wallet.feature :: Shopper accepts the best offer and the wallet is credited (@mvp @smoke @mvp-v0.1) | PASS
+LN-J2-S2 | 02_instant_loan_to_wallet.feature :: Wallet credit failure returns the funds to the bank (compensation) (@mvp @e2e @mvp-v0.3) | PASS
+LN-J2-S3 | 02_instant_loan_to_wallet.feature :: Offers expire after 15 days (@mvp @regression @mvp-v0.2) | PASS
+LN-J2-S4 | 02_instant_loan_to_wallet.feature :: Offers are not requested without data-sharing consent (@mvp @regression @mvp-v0.2) | PASS
+LN-J2-OFFER | 02_instant_loan_to_wallet.feature :: Consented disclosed best loan offer credits wallet once while expired or unconsented requests are refused (@mvp2 @LN-J2-OFFER @mvp-v0.2) | PASS
+LN-J2-DISC-1 | 03_credit_disclosure_bsmv_kkdf.feature :: Pre-contract disclosure shows taxes and APR - #1.1 (@mvp @e2e @mvp-v0.1) | PASS
+LN-J2-DISC-2 | 03_credit_disclosure_bsmv_kkdf.feature :: Pre-contract disclosure shows taxes and APR - #1.2 (@mvp @e2e @mvp-v0.1) | PASS
+LN-J2-DISC-3 | 03_credit_disclosure_bsmv_kkdf.feature :: Loan cannot be accepted without a disclosure on record (@mvp @regression @mvp-v0.2) | PASS
+LN-J4-S1 | 04_instalments_and_repayment.feature :: Schedule sums to the total repayment (@mvp @smoke @mvp-v0.1) | PASS
+LN-J4-S2 | 04_instalments_and_repayment.feature :: Early payoff closes the loan (@mvp @e2e @mvp-v0.3) | PASS
+LN-J4-S3 | 04_instalments_and_repayment.feature :: Overpayment beyond the payoff amount is refused (@mvp @regression @mvp-v0.3) | PASS
+LN-J3-S1 | 05_bnpl_checkout.feature :: Purchase on limit is collected on the due date (@mvp @e2e @mvp-v0.2) | PASS
+LN-J3-S2 | 05_bnpl_checkout.feature :: BNPL rules are enforced - #1.1 (@mvp @regression @mvp-v0.2) | PASS
+LN-J3-S3 | 05_bnpl_checkout.feature :: BNPL rules are enforced - #1.2 (@mvp @regression @mvp-v0.2) | PASS
+LN-J3-S4 | 05_bnpl_checkout.feature :: Failed collection is recorded for dunning (@mvp @regression @mvp-v0.3) | PASS
+LN-J3-COMP-S1 | 06_ln_j3_compensation_payoff.feature :: Wallet credit failure returns the funds to the bank exactly once (@mvp3 @LN-J3-COMP @p0 @e2e @mvp-v0.3) | PASS
+LN-J3-COMP-S2 | 06_ln_j3_compensation_payoff.feature :: Retrying the acceptance after a compensated disbursement does not disburse again (@mvp3 @LN-J3-COMP @p0 @regression @mvp-v0.3) | PASS
+LN-J3-COMP-S3 | 06_ln_j3_compensation_payoff.feature :: Early payoff closes the loan (@mvp3 @LN-J3-COMP @p0 @e2e @mvp-v0.3) | PASS
+LN-J3-COMP-S4 | 06_ln_j3_compensation_payoff.feature :: Overpayment beyond the payoff amount is refused (@mvp3 @LN-J3-COMP @p0 @regression @mvp-v0.3) | PASS
+ADM-G-OAPI-1 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - wallet-ledger-v1.yaml (@adm-g @mvp-v0.1) | PASS
+ADM-G-OAPI-2 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - loan-marketplace-v1.yaml (@adm-g @mvp-v0.1) | PASS
+ADM-G-OAPI-3 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - credit-compliance-underwriting-v1.yaml (@adm-g @mvp-v0.1) | PASS
+
+[ui-and-ci-contract-suites]
+UI-TYPECHECK | npm --prefix ui run typecheck (tsc --noEmit) | PASS
+UI-OPENAPI-CONTRACT | ui/tests/openapi-contract.test.mjs (4/4 tests) | PASS
+CI-WORKFLOW-RUNNERS | scripts/ci/test/workflow-runners.test.mjs (3/3 tests) | PASS
+
+[gradle-cumulative-modules-and-jacoco-85]
+loan-marketplace:LoanMarketplaceServiceTest | 6/6 tests | PASS
+loan-marketplace:LoanMarketplaceContractsAndArchTest | 4/4 tests | PASS
+loan-marketplace:LoanMarketplaceDomainTest | 3/3 tests | PASS
+loan-marketplace:LoanMarketplaceControllerAndAdaptersTest | 4/4 tests | PASS
+loan-marketplace:jacocoTestCoverageVerification | LINE 91.36% (1005/1100 >= 85%) | PASS
+merchant-bnpl:MerchantBnplServiceTest | 6/6 tests | PASS
+merchant-bnpl:MerchantBnplContractsAndArchTest | 3/3 tests | PASS
+merchant-bnpl:MerchantBnplDomainTest | 2/2 tests | PASS
+merchant-bnpl:BnplControllerSecurityAndAdaptersTest | 3/3 tests | PASS
+merchant-bnpl:jacocoTestCoverageVerification | LINE 88.98% (872/980 >= 85%) | PASS
+lending-dashboard:LendingDashboardServiceTest | 8/8 tests | PASS
+lending-dashboard:LendingDashboardContractsAndArchTest | 2/2 tests | PASS
+lending-dashboard:LendingDashboardControllerSecurityTest | 3/3 tests | PASS
+lending-dashboard:jacocoTestCoverageVerification | LINE 87.30% (763/874 >= 85%) | PASS
+lending-runtime:LendingRuntimeIntegrationTest | 4/4 tests | PASS
+lending-runtime:LendingRuntimePropertiesTest | 4/4 tests | PASS
+lending-runtime:RuntimeHealthControllerTest | 2/2 tests | PASS
+lending-runtime:jacocoTestCoverageVerification | LINE 86.51% (1270/1468 >= 85%) | PASS
+lend-acceptance-tests:LendAcceptanceUnitAndArchTest | 3/3 tests | PASS
+lend-acceptance-tests:LendAcceptanceSuiteTest | 27/27 active Cucumber scenarios | PASS
+lend-acceptance-tests:jacocoTestCoverageVerification | LINE 88.75% (560/631 >= 85%) | PASS

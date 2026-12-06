@@ -19,7 +19,7 @@ interface DashboardState {
   persona: Persona;
   offerFilter: "ALL" | "AWAIT_HUMAN" | "APPROVED" | "REJECTED";
   walletFilter: "ALL" | "ACTIVE" | "SUSPENDED";
-  loanFilter: "ALL" | "ACTIVE" | "DELINQUENT" | "CLOSED";
+  loanFilter: "ALL" | "ACTIVE" | "DELINQUENT" | "CLOSED" | "FULLY_PAID";
   metrics: LendingMetricsView | null;
   summary: LendingDashboardSummaryView | null;
   wallets: WalletSummaryView[];
@@ -186,9 +186,11 @@ function statusBadgeClass(status: string): string {
     case "OK":
     case "HEALTHY":
     case "ACTIVE":
+    case "DISBURSED":
     case "APPROVED":
     case "CURRENT":
     case "CLOSED":
+    case "FULLY_PAID":
       return "status-ok";
     case "WARN":
     case "DEGRADED":
@@ -200,6 +202,7 @@ function statusBadgeClass(status: string): string {
     case "OUTAGE":
     case "REJECTED":
     case "SUSPENDED":
+    case "FROZEN":
     case "DELINQUENT":
     case "PAR_30_PLUS":
     case "DECLINED":
@@ -675,6 +678,26 @@ function renderWallets(): void {
   container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
 }
 
+async function handleLoanEarlyPayoff(loanId: string): Promise<void> {
+  clearGlobalError();
+  try {
+    const detail = await apiClient.getLoanDetail(loanId);
+    if (detail.outstandingMinor <= 0) {
+      announce(`Loan ${loanId} is already settled (${detail.status}).`);
+      return;
+    }
+    const paid = await apiClient.payLoan(loanId, {
+      amountMinor: detail.outstandingMinor,
+      currency: detail.currency,
+      payoff: true,
+    });
+    await loadAllData();
+    announce(`Settled loan ${paid.loanId} (${paid.status}).`);
+  } catch (err) {
+    showGlobalError(err);
+  }
+}
+
 function renderLoans(): void {
   const container = document.getElementById("loans-collection");
   if (!container) return;
@@ -689,8 +712,23 @@ function renderLoans(): void {
     return;
   }
 
-  const desktopRows = filtered.map((l) =>
-    el(
+  const desktopRows = filtered.map((l) => {
+    const canPayoff = l.status === "ACTIVE" || l.status === "DISBURSED" || l.status === "DELINQUENT";
+    let actionCell: Node;
+    if (canPayoff) {
+      const btn = el(
+        "button",
+        { type: "button", className: "btn btn-secondary loan-payoff-btn", "data-loan-id": l.loanId },
+        "Pay Off in Full",
+      );
+      btn.addEventListener("click", () => {
+        void handleLoanEarlyPayoff(l.loanId);
+      });
+      actionCell = btn;
+    } else {
+      actionCell = el("span", { className: "meta-text" }, l.status === "FULLY_PAID" ? "Settled" : "Closed");
+    }
+    return el(
       "tr",
       undefined,
       el("td", undefined, el("strong", undefined, l.loanId), el("br"), el("span", { className: "meta-text" }, l.customerRef)),
@@ -715,8 +753,9 @@ function renderLoans(): void {
         buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.delinquencyBucket} (${l.daysPastDue}d)` : "CURRENT"),
       ),
       el("td", undefined, buildStatusBadge(l.status)),
-    ),
-  );
+      el("td", undefined, actionCell),
+    );
+  });
 
   const desktopTable = el(
     "div",
@@ -741,6 +780,7 @@ function renderLoans(): void {
           el("th", { scope: "col" }, "Instalments"),
           el("th", { scope: "col" }, "Delinquency"),
           el("th", { scope: "col" }, "Status"),
+          el("th", { scope: "col" }, "Action"),
         ),
       ),
       el("tbody", undefined, ...desktopRows),

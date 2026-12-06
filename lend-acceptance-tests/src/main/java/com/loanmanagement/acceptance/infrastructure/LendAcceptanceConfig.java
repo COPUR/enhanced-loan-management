@@ -16,6 +16,7 @@ import com.loanmanagement.marketplace.domain.model.BankCode;
 import com.loanmanagement.marketplace.domain.model.LoanDisbursement;
 import com.loanmanagement.marketplace.domain.model.LoanOfferSession;
 import com.loanmanagement.marketplace.domain.model.LoanRequestId;
+import com.loanmanagement.marketplace.domain.model.OfferId;
 import com.loanmanagement.marketplace.domain.port.DisbursementRepository;
 import com.loanmanagement.marketplace.domain.port.FamilyWalletCreditPort;
 import com.loanmanagement.marketplace.domain.port.OfferSessionRepository;
@@ -248,6 +249,13 @@ public class LendAcceptanceConfig {
         public LoanDisbursement save(LoanDisbursement disbursement) {
             store.put(disbursement.getDisbursementId(), disbursement);
             return disbursement;
+        }
+
+        @Override
+        public Optional<LoanDisbursement> findByRequestIdAndOfferId(LoanRequestId requestId, OfferId offerId) {
+            return store.values().stream()
+                    .filter(d -> d.getRequestId().equals(requestId) && d.getOfferId().equals(offerId))
+                    .findFirst();
         }
 
         public void clear() {

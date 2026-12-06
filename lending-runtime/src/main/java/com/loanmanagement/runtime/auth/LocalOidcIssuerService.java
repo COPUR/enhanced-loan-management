@@ -45,7 +45,7 @@ import java.util.UUID;
 public class LocalOidcIssuerService {
 
     private static final String DEFAULT_SCOPES =
-            "lend.dashboard.read lend.hitl.write lend.wallet.write lend.wallet.read lend.compliance.write lend.loan.write lend.bnpl.write lend.bnpl.read lend.bnpl.collect lend.marketplace.read lend.marketplace.write";
+            "lend.dashboard.read lend.hitl.write lend.wallet.write lend.wallet.read lend.compliance.write lend.loan.write lend.loan.read lend.bnpl.write lend.bnpl.read lend.bnpl.collect lend.marketplace.read lend.marketplace.write";
     private static final Duration DPOP_MAX_AGE = Duration.ofMinutes(5);
     private static final Duration CLOCK_SKEW = Duration.ofSeconds(60);
 

@@ -254,6 +254,26 @@ class LoanMarketplaceControllerAndAdaptersTest {
         assertThat(MAPPER.readTree(replayComp.getResponse().getContentAsString()).get("compensationRef"))
                 .isEqualTo(MAPPER.readTree(firstComp.getResponse().getContentAsString()).get("compensationRef"));
 
+        MvcResult newKeyComp = mockMvc.perform(post("/api/v1/loan-marketplace/offer-requests/{requestId}/offers/{offerId}/accept", compReqId, compOfferId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, "DPoP " + writeJwt)
+                        .header("DPoP", tokenFactory.createDpopProof("POST", compAcceptUrl, writeJwt))
+                        .header("X-FAPI-Interaction-ID", INTERACTION_ID)
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-http-comp-acc2")
+                        .header("X-Agent-Mandate-ID", "MND-MKT-COMP")
+                        .content("""
+                                {"humanApproved":true,"approverRef":"USR-C"}
+                                """))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("WALLET_CREDIT_FAILED_COMPENSATED"))
+                .andReturn();
+        assertThat(MAPPER.readTree(newKeyComp.getResponse().getContentAsString()).get("compensationRef"))
+                .isEqualTo(MAPPER.readTree(firstComp.getResponse().getContentAsString()).get("compensationRef"));
+        assertThat(outboxAdapter.snapshot().stream()
+                .filter(m -> "evt.ln.loan.disbursed.v1".equals(m.ceType()) && m.payloadJson().contains(compOfferId)))
+                .isEmpty();
+
         // 3. Open session + advance 15 days + expire -> evt.ln.offer.expired.v1
         mockMvc.perform(post("/api/v1/loan-marketplace/offer-requests")
                         .contentType(MediaType.APPLICATION_JSON)

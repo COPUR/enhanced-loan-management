@@ -84,17 +84,38 @@ public class PostgresLendingDashboardRepository implements LendingDashboardRepos
 
     @Override
     public List<LoanSnapshot> findLoans(String tenantId, LoanStatus statusFilter) {
-        if (statusFilter == null) {
+        return findLoans(tenantId, statusFilter, null);
+    }
+
+    @Override
+    public List<LoanSnapshot> findLoans(String tenantId, LoanStatus statusFilter, String customerRef) {
+        String trimmedCustomer = (customerRef != null && !customerRef.isBlank()) ? customerRef.trim() : null;
+        if (statusFilter == null && trimmedCustomer == null) {
             return jdbcTemplate.query(
                     "SELECT * FROM lend_loans WHERE tenant_id = ? ORDER BY loan_id",
                     (rs, rowNum) -> mapLoan(rs),
                     tenantId);
         }
+        if (statusFilter != null && trimmedCustomer == null) {
+            return jdbcTemplate.query(
+                    "SELECT * FROM lend_loans WHERE tenant_id = ? AND status = ? ORDER BY loan_id",
+                    (rs, rowNum) -> mapLoan(rs),
+                    tenantId,
+                    statusFilter.name());
+        }
+        if (statusFilter == null) {
+            return jdbcTemplate.query(
+                    "SELECT * FROM lend_loans WHERE tenant_id = ? AND customer_ref = ? ORDER BY loan_id",
+                    (rs, rowNum) -> mapLoan(rs),
+                    tenantId,
+                    trimmedCustomer);
+        }
         return jdbcTemplate.query(
-                "SELECT * FROM lend_loans WHERE tenant_id = ? AND status = ? ORDER BY loan_id",
+                "SELECT * FROM lend_loans WHERE tenant_id = ? AND status = ? AND customer_ref = ? ORDER BY loan_id",
                 (rs, rowNum) -> mapLoan(rs),
                 tenantId,
-                statusFilter.name());
+                statusFilter.name(),
+                trimmedCustomer);
     }
 
     @Override

@@ -2,8 +2,10 @@ package com.loanmanagement.dashboard.domain.model;
 
 public enum LoanStatus {
     ACTIVE,
+    DISBURSED,
     PENDING_HITL,
     DELINQUENT,
     CLOSED,
-    DECLINED
+    DECLINED,
+    FULLY_PAID
 }

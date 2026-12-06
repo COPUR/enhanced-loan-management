@@ -19,6 +19,17 @@ public interface LendingDashboardRepository {
 
     List<LoanSnapshot> findLoans(String tenantId, LoanStatus statusFilter);
 
+    default List<LoanSnapshot> findLoans(String tenantId, LoanStatus statusFilter, String customerRef) {
+        List<LoanSnapshot> loans = findLoans(tenantId, statusFilter);
+        if (customerRef == null || customerRef.isBlank()) {
+            return loans;
+        }
+        String target = customerRef.trim();
+        return loans.stream()
+                .filter(l -> target.equals(l.customerRef()))
+                .toList();
+    }
+
     List<HitlCreditOffer> findHitlOffers(String tenantId, HitlApprovalStatus statusFilter);
 
     Optional<HitlCreditOffer> findHitlOfferById(String tenantId, String approvalId);

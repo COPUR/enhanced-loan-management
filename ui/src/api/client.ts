@@ -7,6 +7,9 @@ export type WalletListResponse = components["schemas"]["WalletListResponse"];
 export type WalletSummaryView = components["schemas"]["WalletSummaryView"];
 export type LoanListResponse = components["schemas"]["LoanListResponse"];
 export type LoanSummaryView = components["schemas"]["LoanSummaryView"];
+export type LoanDetailView = components["schemas"]["LoanDetailView"];
+export type LoanPaymentRequest = components["schemas"]["LoanPaymentRequest"];
+export type LoanServicingInstallmentView = components["schemas"]["LoanServicingInstallmentView"];
 export type HitlApprovalListResponse = components["schemas"]["HitlApprovalListResponse"];
 export type HitlOfferApprovalView = components["schemas"]["HitlOfferApprovalView"];
 export type HitlOfferDecisionRequest = components["schemas"]["HitlOfferDecisionRequest"];
@@ -19,6 +22,8 @@ export const OPENAPI_ENDPOINTS = {
   dashboardSummary: "/api/v1/lend/dashboard/summary" satisfies OpenApiPathKey,
   wallets: "/api/v1/wallets" satisfies OpenApiPathKey,
   loans: "/api/v1/loans" satisfies OpenApiPathKey,
+  loanDetail: "/api/v1/loans/{loanId}" satisfies OpenApiPathKey,
+  loanPayments: "/api/v1/loans/{loanId}/payments" satisfies OpenApiPathKey,
   hitlApprovals: "/api/v1/lend/mcp/hitl-approvals" satisfies OpenApiPathKey,
   decideHitlApproval: "/api/v1/lend/mcp/hitl-approvals/{approvalId}/decide" satisfies OpenApiPathKey,
 } as const;
@@ -199,9 +204,29 @@ export class LendingDashboardApiClient {
     return this.request<WalletListResponse>("GET", `${OPENAPI_ENDPOINTS.wallets}${query}`);
   }
 
-  async listLoans(status?: "ACTIVE" | "PENDING_HITL" | "DELINQUENT" | "CLOSED"): Promise<LoanListResponse> {
-    const query = status ? `?status=${encodeURIComponent(status)}` : "";
-    return this.request<LoanListResponse>("GET", `${OPENAPI_ENDPOINTS.loans}${query}`);
+  async listLoans(
+    status?: "ACTIVE" | "DISBURSED" | "PENDING_HITL" | "DELINQUENT" | "CLOSED" | "FULLY_PAID",
+    customerRef?: string,
+  ): Promise<LoanListResponse> {
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    if (customerRef) params.set("customerRef", customerRef);
+    const qs = params.toString();
+    return this.request<LoanListResponse>("GET", `${OPENAPI_ENDPOINTS.loans}${qs ? `?${qs}` : ""}`);
+  }
+
+  async getLoanDetail(loanId: string): Promise<LoanDetailView> {
+    const path = OPENAPI_ENDPOINTS.loanDetail.replace("{loanId}", encodeURIComponent(loanId));
+    return this.request<LoanDetailView>("GET", path);
+  }
+
+  async payLoan(
+    loanId: string,
+    payload: LoanPaymentRequest,
+    idempotencyKey: string = generateIdempotencyKey("lnpay"),
+  ): Promise<LoanDetailView> {
+    const path = OPENAPI_ENDPOINTS.loanPayments.replace("{loanId}", encodeURIComponent(loanId));
+    return this.request<LoanDetailView>("POST", path, payload, idempotencyKey);
   }
 
   async listHitlApprovals(status?: "AWAIT_HUMAN" | "APPROVED" | "REJECTED"): Promise<HitlApprovalListResponse> {

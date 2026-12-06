@@ -28,7 +28,7 @@ public class PostgresFamilyWalletCreditAdapter implements FamilyWalletCreditPort
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = WalletCreditException.class)
     public void creditDisbursedLoan(String walletId, String disbursementId, long amountMinorUnits, String currency) {
         if (amountMinorUnits <= 0) {
             throw new WalletCreditException("INVALID_AMOUNT", "Disbursement amount must be positive");
