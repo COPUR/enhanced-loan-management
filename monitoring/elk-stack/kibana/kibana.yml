@@ -3,8 +3,7 @@ server.host: "0.0.0.0"
 server.port: 5601
 
 elasticsearch.hosts: ["http://elasticsearch:9200"]
-elasticsearch.username: "${ELASTICSEARCH_USERNAME}"
-elasticsearch.password: "${ELASTICSEARCH_PASSWORD}"
+# Elasticsearch credentials are injected by the container environment (ELASTICSEARCH_USERNAME / ELASTICSEARCH_PASSWORD); never commit them here.
 
 # Security settings
 xpack.security.enabled: true
