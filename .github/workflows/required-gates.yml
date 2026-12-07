@@ -154,7 +154,7 @@ jobs:
             [ -z "$mod_dir" ] && continue
             gradle_path=":${mod_dir//\//:}"
             echo "Running check for changed subproject ${gradle_path}..."
-            ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx1024m -Xms256m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false "${gradle_path}:check"
+            ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx640m -Xms192m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false "${gradle_path}:check"
 
             MOD_DIR="$mod_dir" python3 - <<'PY'
           import os, pathlib, sys, xml.etree.ElementTree as ET
@@ -410,13 +410,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx1024m -Xms256m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lend-acceptance-tests:test --rerun-tasks -Dcucumber.filter.tags='@mvp and @smoke'
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx640m -Xms192m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lend-acceptance-tests:test --rerun-tasks -Dcucumber.filter.tags='@mvp and @smoke'
 
       - name: Run full @mvp/@mvp2/@mvp3/@mvp4 cumulative + v0.1 ADM-G acceptance suite and JaCoCo >= 85%
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx1024m -Xms256m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='(@mvp or @mvp2 or @mvp3 or @mvp4) and (not (@adm-prelim or @adm-a or @adm-b or @adm-c or @adm-d or @adm-e or @adm-f or @adm-g or @adm-h) or (@adm-g and @mvp-v0.1))'
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx640m -Xms192m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='(@mvp or @mvp2 or @mvp3 or @mvp4) and (not (@adm-prelim or @adm-a or @adm-b or @adm-c or @adm-d or @adm-e or @adm-f or @adm-g or @adm-h) or (@adm-g and @mvp-v0.1))'
 
       - name: Score LEND shippability report
         if: always()
@@ -500,7 +500,7 @@ jobs:
           set -euo pipefail
           for mod in loan-marketplace merchant-bnpl lending-dashboard lending-runtime; do
             echo "Running cumulative check for :${mod}..."
-            ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx1024m -Xms256m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false ":${mod}:check"
+            ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx640m -Xms192m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false ":${mod}:check"
           done
 
       - name: Run UI TypeScript, OpenAPI contract, and workflow runner tests
@@ -518,4 +518,4 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx1024m -Xms256m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='(@mvp or @mvp2 or @mvp3 or @mvp4) and (not (@adm-prelim or @adm-a or @adm-b or @adm-c or @adm-d or @adm-e or @adm-f or @adm-g or @adm-h) or (@adm-g and @mvp-v0.1))'
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx640m -Xms192m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='(@mvp or @mvp2 or @mvp3 or @mvp4) and (not (@adm-prelim or @adm-a or @adm-b or @adm-c or @adm-d or @adm-e or @adm-f or @adm-g or @adm-h) or (@adm-g and @mvp-v0.1))'

@@ -443,7 +443,9 @@ public class LendSteps {
         actedInScenario = true;
         if (context.lastOfferRequestId() == null || !context.offerIdsByBankAlias().containsKey(bankAlias)) {
             requestLoanOffers(shopper, "20000.00", "TRY", 12, true);
-            assertThat(context.lastResponse().status()).isEqualTo(201);
+            assertThat(context.lastResponse().status())
+                    .as("Offer request response body: %s", context.lastResponse().body())
+                    .isEqualTo(201);
         }
         String reqId = context.lastOfferRequestId();
         String offerId = context.offerIdsByBankAlias().get(bankAlias);
