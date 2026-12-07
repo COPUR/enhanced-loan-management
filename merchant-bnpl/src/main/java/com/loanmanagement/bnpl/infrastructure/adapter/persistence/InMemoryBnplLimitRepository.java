@@ -5,6 +5,7 @@ import com.loanmanagement.bnpl.domain.model.MerchantBnplLimit;
 import com.loanmanagement.bnpl.domain.port.BnplLimitRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,5 +24,10 @@ public class InMemoryBnplLimitRepository implements BnplLimitRepository {
     @Override
     public Optional<MerchantBnplLimit> findById(BnplLimitId limitId) {
         return Optional.ofNullable(limits.get(limitId.getValue()));
+    }
+
+    @Override
+    public List<MerchantBnplLimit> findAll() {
+        return List.copyOf(limits.values());
     }
 }

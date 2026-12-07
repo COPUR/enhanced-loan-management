@@ -1,9 +1,11 @@
 package com.loanmanagement.bnpl.infrastructure.adapter.in.web;
 
 import com.loanmanagement.bnpl.application.exception.BnplLimitNotFoundException;
+import com.loanmanagement.bnpl.application.exception.BnplPurchaseNotFoundException;
 import com.loanmanagement.bnpl.application.exception.BnplRuleViolationException;
 import com.loanmanagement.bnpl.application.exception.ConcurrentCollectionException;
 import com.loanmanagement.bnpl.application.exception.ConsentRequiredException;
+import com.loanmanagement.bnpl.application.exception.DunningRetryConflictException;
 import com.loanmanagement.bnpl.application.exception.IdempotencyConflictException;
 import com.loanmanagement.bnpl.application.exception.InsufficientBnplLimitException;
 import com.loanmanagement.bnpl.application.exception.MandateViolationException;
@@ -26,6 +28,16 @@ public class BnplProblemAdvice {
     @ExceptionHandler(BnplLimitNotFoundException.class)
     public ResponseEntity<ProblemDetail> handleNotFound(BnplLimitNotFoundException ex) {
         return problem(HttpStatus.NOT_FOUND, "BNPL_LIMIT_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(BnplPurchaseNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handlePurchaseNotFound(BnplPurchaseNotFoundException ex) {
+        return problem(HttpStatus.NOT_FOUND, "BNPL_PURCHASE_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(DunningRetryConflictException.class)
+    public ResponseEntity<ProblemDetail> handleDunningRetryConflict(DunningRetryConflictException ex) {
+        return problem(HttpStatus.CONFLICT, "DUNNING_RETRY_NOT_APPLICABLE", ex.getMessage());
     }
 
     @ExceptionHandler(IdempotencyConflictException.class)

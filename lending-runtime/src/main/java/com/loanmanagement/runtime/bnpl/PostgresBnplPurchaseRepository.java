@@ -14,8 +14,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 @Primary
@@ -31,7 +34,8 @@ public class PostgresBnplPurchaseRepository implements BnplPurchaseRepository {
     @Override
     public BnplPurchase save(BnplPurchase purchase) {
         int updated = jdbcTemplate.update(
-                "UPDATE lend_bnpl_purchases SET funding_ref = ? WHERE purchase_id = ?",
+                "UPDATE lend_bnpl_purchases SET funding_rail = ?, funding_ref = ? WHERE purchase_id = ?",
+                purchase.getFundingRail().name(),
                 purchase.getFundingRef(),
                 purchase.getPurchaseId().getValue());
         boolean pg = SqlConflictSupport.isPostgreSql(jdbcTemplate);
@@ -96,36 +100,61 @@ public class PostgresBnplPurchaseRepository implements BnplPurchaseRepository {
     public List<BnplPurchase> findAll() {
         return jdbcTemplate.query(
                 "SELECT * FROM lend_bnpl_purchases ORDER BY created_at",
-                (rs, rowNum) -> {
-                    String purchaseId = rs.getString("purchase_id");
-                    List<BnplInstalment> schedule = jdbcTemplate.query(
-                            "SELECT * FROM lend_bnpl_instalments WHERE purchase_id = ? ORDER BY instalment_no",
-                            (irs, idx) -> {
-                                Timestamp nextRetry = irs.getTimestamp("next_retry_at");
-                                return BnplInstalment.rehydrate(
-                                        irs.getInt("instalment_no"),
-                                        irs.getDate("due_date").toLocalDate(),
-                                        irs.getLong("amount_minor"),
-                                        BnplInstalmentStatus.valueOf(irs.getString("status")),
-                                        irs.getInt("retry_attempt"),
-                                        irs.getString("collection_ref"),
-                                        irs.getString("last_failure_reason"),
-                                        nextRetry != null ? nextRetry.toInstant() : null,
-                                        irs.getTimestamp("updated_at").toInstant());
-                            },
-                            purchaseId);
-                    return BnplPurchase.rehydrate(
-                            BnplPurchaseId.of(purchaseId),
-                            BnplLimitId.of(rs.getString("limit_id")),
-                            rs.getString("merchant_id"),
-                            rs.getString("order_id"),
-                            rs.getLong("principal_minor"),
-                            rs.getString("currency"),
-                            rs.getInt("instalments_count"),
-                            BnplFundingRail.valueOf(rs.getString("funding_rail")),
-                            rs.getString("funding_ref"),
-                            rs.getTimestamp("created_at").toInstant(),
-                            schedule);
-                });
+                this::mapPurchaseRow);
+    }
+
+    @Override
+    public Optional<BnplPurchase> findById(BnplPurchaseId purchaseId) {
+        if (purchaseId == null) {
+            return Optional.empty();
+        }
+        List<BnplPurchase> rows = jdbcTemplate.query(
+                "SELECT * FROM lend_bnpl_purchases WHERE purchase_id = ?",
+                this::mapPurchaseRow,
+                purchaseId.getValue());
+        return rows.stream().findFirst();
+    }
+
+    @Override
+    public List<BnplPurchase> findByLimitId(BnplLimitId limitId) {
+        if (limitId == null) {
+            return List.of();
+        }
+        return jdbcTemplate.query(
+                "SELECT * FROM lend_bnpl_purchases WHERE limit_id = ? ORDER BY created_at",
+                this::mapPurchaseRow,
+                limitId.getValue());
+    }
+
+    private BnplPurchase mapPurchaseRow(ResultSet rs, int rowNum) throws SQLException {
+        String purchaseId = rs.getString("purchase_id");
+        List<BnplInstalment> schedule = jdbcTemplate.query(
+                "SELECT * FROM lend_bnpl_instalments WHERE purchase_id = ? ORDER BY instalment_no",
+                (irs, idx) -> {
+                    Timestamp nextRetry = irs.getTimestamp("next_retry_at");
+                    return BnplInstalment.rehydrate(
+                            irs.getInt("instalment_no"),
+                            irs.getDate("due_date").toLocalDate(),
+                            irs.getLong("amount_minor"),
+                            BnplInstalmentStatus.valueOf(irs.getString("status")),
+                            irs.getInt("retry_attempt"),
+                            irs.getString("collection_ref"),
+                            irs.getString("last_failure_reason"),
+                            nextRetry != null ? nextRetry.toInstant() : null,
+                            irs.getTimestamp("updated_at").toInstant());
+                },
+                purchaseId);
+        return BnplPurchase.rehydrate(
+                BnplPurchaseId.of(purchaseId),
+                BnplLimitId.of(rs.getString("limit_id")),
+                rs.getString("merchant_id"),
+                rs.getString("order_id"),
+                rs.getLong("principal_minor"),
+                rs.getString("currency"),
+                rs.getInt("instalments_count"),
+                BnplFundingRail.valueOf(rs.getString("funding_rail")),
+                rs.getString("funding_ref"),
+                rs.getTimestamp("created_at").toInstant(),
+                schedule);
     }
 }

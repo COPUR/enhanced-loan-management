@@ -43,7 +43,7 @@ public final class Fapi2DpopClient {
         this.issuerEcKey = issuerEcKey;
         this.clientDpopKey = generateDpopKey();
         this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(3))
+                .connectTimeout(Duration.ofSeconds(15))
                 .build();
     }
 
@@ -63,7 +63,7 @@ public final class Fapi2DpopClient {
             String dpopProof = createDpopProof(method, fullUrl, accessToken);
             HttpRequest.Builder builder = HttpRequest.newBuilder()
                     .uri(URI.create(fullUrl))
-                    .timeout(Duration.ofSeconds(5))
+                    .timeout(Duration.ofSeconds(90))
                     .header("Authorization", "DPoP " + accessToken)
                     .header("DPoP", dpopProof)
                     .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())

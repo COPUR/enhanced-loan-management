@@ -65,6 +65,9 @@ class MerchantBnplContractsAndArchTest {
                 "/api/v1/bnpl/limits",
                 "/api/v1/bnpl/limits/{limitId}",
                 "/api/v1/bnpl/purchases",
+                "/api/v1/bnpl/purchases/{purchaseId}",
+                "/api/v1/bnpl/purchases/{purchaseId}/funding-source",
+                "/api/v1/bnpl/purchases/{purchaseId}/dunning/retry",
                 "/api/v1/bnpl/collections/run");
 
         Map<String, Object> limitsPostResponses = (Map<String, Object>)
@@ -98,9 +101,11 @@ class MerchantBnplContractsAndArchTest {
                 "AssignBnplLimitRequest",
                 "CreateBnplPurchaseRequest",
                 "RunDueCollectionsRequest",
+                "UpdateBnplFundingSourceRequest",
                 "BnplLimitView",
                 "BnplInstalmentView",
                 "BnplPurchaseView",
+                "BnplPurchaseListResponse",
                 "CollectionSweepView",
                 "ProblemDetail")) {
             Map<String, Object> schema = (Map<String, Object>) schemas.get(schemaName);

@@ -26,6 +26,8 @@ public class ScenarioContext {
     private PreContractDisclosureResponse lastDisclosure;
     private String lastLoanId;
     private String lastBnplLimitId;
+    private String lastBnplPurchaseId;
+    private String lastBnplPurchaseFundingRef;
     private long expectedLoanRepaymentMinor;
     private String bnplFundingRef = "card-s-1";
     private String replayFirstResultBody;
@@ -118,6 +120,22 @@ public class ScenarioContext {
 
     public void setLastBnplLimitId(String lastBnplLimitId) {
         this.lastBnplLimitId = lastBnplLimitId;
+    }
+
+    public String lastBnplPurchaseId() {
+        return lastBnplPurchaseId;
+    }
+
+    public void setLastBnplPurchaseId(String lastBnplPurchaseId) {
+        this.lastBnplPurchaseId = lastBnplPurchaseId;
+    }
+
+    public String lastBnplPurchaseFundingRef() {
+        return lastBnplPurchaseFundingRef;
+    }
+
+    public void setLastBnplPurchaseFundingRef(String lastBnplPurchaseFundingRef) {
+        this.lastBnplPurchaseFundingRef = lastBnplPurchaseFundingRef;
     }
 
     public String bnplFundingRef() {

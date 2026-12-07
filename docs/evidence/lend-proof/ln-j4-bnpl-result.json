@@ -1,0 +1,16 @@
+{
+  "journey": "LN-J4-BNPL",
+  "baseUrl": "http://localhost:18300",
+  "status": "PASS",
+  "steps": [
+    "step1_unauthenticated_401_guard: PASS",
+    "step2_single_collection_limit_restore_and_rerun_idempotency: PASS",
+    "step3_declined_card_dunning_preserves_limit: PASS",
+    "step4_ui_card_update_and_dunning_retry: PASS",
+    "step5_api_post_retry_limit_restore_and_status: PASS"
+  ],
+  "healthyPurchaseId": "BNPL-PUR-6C00EF63",
+  "dunningPurchaseId": "BNPL-PUR-B0112C4A",
+  "recoveredAvailableMinor": 500000,
+  "screenshot": "docs/evidence/lend-proof/ln-j4-bnpl-ui-journey.png"
+}

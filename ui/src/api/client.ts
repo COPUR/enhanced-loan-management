@@ -13,6 +13,11 @@ export type LoanServicingInstallmentView = components["schemas"]["LoanServicingI
 export type HitlApprovalListResponse = components["schemas"]["HitlApprovalListResponse"];
 export type HitlOfferApprovalView = components["schemas"]["HitlOfferApprovalView"];
 export type HitlOfferDecisionRequest = components["schemas"]["HitlOfferDecisionRequest"];
+export type BnplPurchaseListResponse = components["schemas"]["BnplPurchaseListResponse"];
+export type BnplPurchaseView = components["schemas"]["BnplPurchaseView"];
+export type BnplInstalmentView = components["schemas"]["BnplInstalmentView"];
+export type UpdateBnplFundingSourceRequest = components["schemas"]["UpdateBnplFundingSourceRequest"];
+export type BnplCollectionSweepView = components["schemas"]["BnplCollectionSweepView"];
 export type ProblemDetail = components["schemas"]["ProblemDetail"];
 
 export type OpenApiPathKey = keyof paths;
@@ -24,6 +29,9 @@ export const OPENAPI_ENDPOINTS = {
   loans: "/api/v1/loans" satisfies OpenApiPathKey,
   loanDetail: "/api/v1/loans/{loanId}" satisfies OpenApiPathKey,
   loanPayments: "/api/v1/loans/{loanId}/payments" satisfies OpenApiPathKey,
+  bnplPurchases: "/api/v1/bnpl/purchases" satisfies OpenApiPathKey,
+  updateBnplFundingSource: "/api/v1/bnpl/purchases/{purchaseId}/funding-source" satisfies OpenApiPathKey,
+  retryBnplDunning: "/api/v1/bnpl/purchases/{purchaseId}/dunning/retry" satisfies OpenApiPathKey,
   hitlApprovals: "/api/v1/lend/mcp/hitl-approvals" satisfies OpenApiPathKey,
   decideHitlApproval: "/api/v1/lend/mcp/hitl-approvals/{approvalId}/decide" satisfies OpenApiPathKey,
 } as const;
@@ -126,7 +134,7 @@ export interface RuntimeWalletDetailView {
 
 export interface InMemorySessionCredentials {
   accessToken: string;
-  createDpopProof: (method: "GET" | "POST", path: string, accessToken?: string) => string | Promise<string>;
+  createDpopProof: (method: "GET" | "POST" | "PATCH", path: string, accessToken?: string) => string | Promise<string>;
 }
 
 export class LendingApiError extends Error {
@@ -288,8 +296,33 @@ export class LendingDashboardApiClient {
     );
   }
 
+  async listBnplPurchases(customerRef?: string, limitId?: string): Promise<BnplPurchaseListResponse> {
+    const params = new URLSearchParams();
+    if (customerRef) params.set("customerRef", customerRef);
+    if (limitId) params.set("limitId", limitId);
+    const qs = params.toString();
+    return this.request<BnplPurchaseListResponse>("GET", `${OPENAPI_ENDPOINTS.bnplPurchases}${qs ? `?${qs}` : ""}`);
+  }
+
+  async updateBnplFundingSource(
+    purchaseId: string,
+    payload: UpdateBnplFundingSourceRequest,
+    idempotencyKey: string = generateIdempotencyKey("bnplcard"),
+  ): Promise<BnplPurchaseView> {
+    const path = OPENAPI_ENDPOINTS.updateBnplFundingSource.replace("{purchaseId}", encodeURIComponent(purchaseId));
+    return this.request<BnplPurchaseView>("PATCH", path, payload, idempotencyKey);
+  }
+
+  async retryBnplDunning(
+    purchaseId: string,
+    idempotencyKey: string = generateIdempotencyKey("bnplret"),
+  ): Promise<BnplCollectionSweepView> {
+    const path = OPENAPI_ENDPOINTS.retryBnplDunning.replace("{purchaseId}", encodeURIComponent(purchaseId));
+    return this.request<BnplCollectionSweepView>("POST", path, {}, idempotencyKey);
+  }
+
   private async request<T>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PATCH",
     pathWithQuery: string,
     body?: unknown,
     idempotencyKey?: string,

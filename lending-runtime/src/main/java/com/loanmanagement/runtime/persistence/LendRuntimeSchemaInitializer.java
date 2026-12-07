@@ -300,6 +300,40 @@ public class LendRuntimeSchemaInitializer {
                 CREATE UNIQUE INDEX IF NOT EXISTS uq_lend_loan_payments_idem
                     ON lend_loan_payments (tenant_id, loan_id, idempotency_key)
                 """);
+        jdbcTemplate.execute("ALTER TABLE lend_bnpl_purchases ADD COLUMN IF NOT EXISTS tenant_id VARCHAR(64)");
+        jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS lend_bnpl_collection_ledger (
+                    collection_id VARCHAR(64) NOT NULL,
+                    purchase_id VARCHAR(64) NOT NULL,
+                    instalment_no INT NOT NULL,
+                    tenant_id VARCHAR(64) NOT NULL,
+                    status VARCHAR(32) NOT NULL,
+                    attempt_count INT NOT NULL,
+                    funding_rail VARCHAR(32) NOT NULL,
+                    funding_ref VARCHAR(128) NOT NULL,
+                    amount_minor BIGINT NOT NULL,
+                    collection_ref VARCHAR(64),
+                    last_reason_code VARCHAR(128),
+                    next_retry_at TIMESTAMP WITH TIME ZONE,
+                    lease_expires_at TIMESTAMP WITH TIME ZONE,
+                    updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    PRIMARY KEY (purchase_id, instalment_no)
+                )
+                """);
+        jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS lend_bnpl_collection_attempts (
+                    purchase_id VARCHAR(64) NOT NULL,
+                    instalment_no INT NOT NULL,
+                    attempt_no INT NOT NULL,
+                    funding_rail VARCHAR(32) NOT NULL,
+                    funding_ref VARCHAR(128) NOT NULL,
+                    status VARCHAR(32) NOT NULL,
+                    collection_ref VARCHAR(64),
+                    reason_code VARCHAR(128),
+                    attempted_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                    PRIMARY KEY (purchase_id, instalment_no, attempt_no)
+                )
+                """);
         seedInitialDataIfEmpty();
         seedMarketplaceExpiredFixtureIfMissing();
     }

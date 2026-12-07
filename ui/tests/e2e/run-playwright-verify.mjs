@@ -20,6 +20,7 @@ const ALLOWED_OPENAPI_PATHS = [
   /^\/api\/v1\/lend\/dashboard\/summary$/,
   /^\/api\/v1\/wallets$/,
   /^\/api\/v1\/loans$/,
+  /^\/api\/v1\/bnpl\/purchases$/,
   /^\/api\/v1\/lend\/mcp\/hitl-approvals$/,
   /^\/api\/v1\/lend\/mcp\/hitl-approvals\/[^/]+\/decide$/,
 ];

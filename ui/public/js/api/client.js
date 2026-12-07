@@ -5,6 +5,9 @@ export const OPENAPI_ENDPOINTS = {
     loans: "/api/v1/loans",
     loanDetail: "/api/v1/loans/{loanId}",
     loanPayments: "/api/v1/loans/{loanId}/payments",
+    bnplPurchases: "/api/v1/bnpl/purchases",
+    updateBnplFundingSource: "/api/v1/bnpl/purchases/{purchaseId}/funding-source",
+    retryBnplDunning: "/api/v1/bnpl/purchases/{purchaseId}/dunning/retry",
     hitlApprovals: "/api/v1/lend/mcp/hitl-approvals",
     decideHitlApproval: "/api/v1/lend/mcp/hitl-approvals/{approvalId}/decide",
 };
@@ -106,6 +109,23 @@ export class LendingDashboardApiClient {
     }
     async acceptMarketplaceOffer(requestId, offerId, payload, idempotencyKey = generateIdempotencyKey("mkacc")) {
         return this.request("POST", `/api/v1/loan-marketplace/offer-requests/${encodeURIComponent(requestId)}/offers/${encodeURIComponent(offerId)}/accept`, payload, idempotencyKey);
+    }
+    async listBnplPurchases(customerRef, limitId) {
+        const params = new URLSearchParams();
+        if (customerRef)
+            params.set("customerRef", customerRef);
+        if (limitId)
+            params.set("limitId", limitId);
+        const qs = params.toString();
+        return this.request("GET", `${OPENAPI_ENDPOINTS.bnplPurchases}${qs ? `?${qs}` : ""}`);
+    }
+    async updateBnplFundingSource(purchaseId, payload, idempotencyKey = generateIdempotencyKey("bnplcard")) {
+        const path = OPENAPI_ENDPOINTS.updateBnplFundingSource.replace("{purchaseId}", encodeURIComponent(purchaseId));
+        return this.request("PATCH", path, payload, idempotencyKey);
+    }
+    async retryBnplDunning(purchaseId, idempotencyKey = generateIdempotencyKey("bnplret")) {
+        const path = OPENAPI_ENDPOINTS.retryBnplDunning.replace("{purchaseId}", encodeURIComponent(purchaseId));
+        return this.request("POST", path, {}, idempotencyKey);
     }
     async request(method, pathWithQuery, body, idempotencyKey) {
         const pathOnly = pathWithQuery.split("?")[0] ?? pathWithQuery;

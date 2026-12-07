@@ -226,7 +226,7 @@ public class LoanMarketplaceService {
                                 cmd.requestedAmountMinorUnits(),
                                 cmd.currency(),
                                 cmd.termMonths())))
-                        .orTimeout(1500, TimeUnit.MILLISECONDS)
+                        .orTimeout(5000, TimeUnit.MILLISECONDS)
                         .exceptionally(ex -> Optional.empty()))
                 .toList();
 

@@ -253,6 +253,140 @@ paths:
         '422':
           $ref: '#/components/responses/ProblemResponse'
 
+  /api/v1/bnpl/purchases:
+    get:
+      operationId: listBnplPurchases
+      summary: List BNPL purchases and instalment dunning schedules (LN-J4-BNPL)
+      security:
+        - FAPI2_DPoP: [lend.bnpl.read]
+      parameters:
+        - name: customerRef
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limitId
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: BNPL purchases list
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BnplPurchaseListResponse'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/bnpl/purchases/{purchaseId}/funding-source:
+    patch:
+      operationId: updateBnplPurchaseFundingSource
+      summary: Replace card or wallet funding source on a BNPL purchase and reset dunning backoff
+      security:
+        - FAPI2_DPoP: [lend.bnpl.write]
+      parameters:
+        - name: purchaseId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBnplFundingSourceRequest'
+      responses:
+        '200':
+          description: Updated BNPL purchase
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BnplPurchaseView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/bnpl/purchases/{purchaseId}/dunning/retry:
+    post:
+      operationId: retryBnplDunning
+      summary: Retry due dunning collection once for RETRY_PENDING instalments on a BNPL purchase
+      security:
+        - FAPI2_DPoP: [lend.bnpl.collect]
+      parameters:
+        - name: purchaseId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Dunning retry sweep summary
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BnplCollectionSweepView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+
   /api/v1/lend/mcp/hitl-approvals:
     get:
       operationId: listHitlOfferApprovals
@@ -997,6 +1131,105 @@ components:
           type: string
           minLength: 3
           maxLength: 280
+
+    BnplInstalmentView:
+      type: object
+      additionalProperties: false
+      required: [instalmentNumber, dueDate, amountMinorUnits, status, retryAttempt]
+      properties:
+        instalmentNumber:
+          type: integer
+        dueDate:
+          type: string
+          format: date
+        amountMinorUnits:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [SCHEDULED, COLLECTED, RETRY_PENDING, FAILED]
+        retryAttempt:
+          type: integer
+        collectionRef:
+          type: [string, 'null']
+        lastFailureReason:
+          type: [string, 'null']
+        nextRetryAtUtc:
+          type: [string, 'null']
+          format: date-time
+
+    UpdateBnplFundingSourceRequest:
+      type: object
+      additionalProperties: false
+      required: [fundingRail, fundingRef]
+      properties:
+        fundingRail:
+          type: string
+          enum: [SAVED_CARD, FAMILY_WALLET]
+        fundingRef:
+          type: string
+          minLength: 3
+
+    BnplPurchaseView:
+      type: object
+      additionalProperties: false
+      required: [purchaseId, limitId, merchantId, orderId, principalMinorUnits, currency, instalmentsCount, fundingRail, schedule, createdAtUtc]
+      properties:
+        purchaseId:
+          type: string
+        limitId:
+          type: string
+        merchantId:
+          type: string
+        orderId:
+          type: string
+        principalMinorUnits:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        instalmentsCount:
+          type: integer
+        fundingRail:
+          type: string
+          enum: [SAVED_CARD, FAMILY_WALLET]
+        fundingRef:
+          type: [string, 'null']
+        schedule:
+          type: array
+          items:
+            $ref: '#/components/schemas/BnplInstalmentView'
+        createdAtUtc:
+          type: string
+          format: date-time
+
+    BnplPurchaseListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BnplPurchaseView'
+
+    BnplCollectionSweepView:
+      type: object
+      additionalProperties: false
+      required: [asOfDate, dueEvaluatedCount, collectedCount, failedCount, collectedMinorUnits]
+      properties:
+        asOfDate:
+          type: string
+          format: date
+        dueEvaluatedCount:
+          type: integer
+        collectedCount:
+          type: integer
+        failedCount:
+          type: integer
+        collectedMinorUnits:
+          type: integer
+          format: int64
 
     ProblemDetail:
       type: object

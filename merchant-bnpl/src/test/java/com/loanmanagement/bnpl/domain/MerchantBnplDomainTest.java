@@ -7,6 +7,10 @@ import com.loanmanagement.bnpl.domain.model.BnplLimitId;
 import com.loanmanagement.bnpl.domain.model.BnplPurchase;
 import com.loanmanagement.bnpl.domain.model.BnplPurchaseId;
 import com.loanmanagement.bnpl.domain.model.MerchantBnplLimit;
+import com.loanmanagement.bnpl.domain.port.BnplFundingCollectionPort;
+import com.loanmanagement.bnpl.infrastructure.adapter.funding.SimulatedInFamilyFundingAdapter;
+import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplCollectionLedger;
+import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplPurchaseRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -124,5 +128,58 @@ class MerchantBnplDomainTest {
                 purchase.getInstalmentsCount(), purchase.getFundingRail(), purchase.getFundingRef(),
                 purchase.getCreatedAt(), java.util.List.of(rehydratedInst));
         assertThat(rehydratedPurchase.getSchedule()).hasSize(1);
+    }
+
+    @Test
+    void collectionLedgerLeaseBackoffResetPurchaseRepoAndFundingClearBehaveDeterministically() {
+        InMemoryBnplCollectionLedger ledger = new InMemoryBnplCollectionLedger();
+        Instant leaseEnd = NOW.plusSeconds(30);
+
+        // Initial claim succeeds; concurrent second claim before lease expiry fails
+        assertThat(ledger.tryClaimForCollection("PUR-1", 1, BnplFundingRail.SAVED_CARD, "card-1", 10_000L, leaseEnd, NOW))
+                .isTrue();
+        assertThat(ledger.tryClaimForCollection("PUR-1", 1, BnplFundingRail.SAVED_CARD, "card-1", 10_000L, leaseEnd, NOW.plusSeconds(5)))
+                .isFalse();
+
+        // Expired lease can be re-claimed and marked FAILED retry_pending -> backoff reset -> COLLECTED
+        assertThat(ledger.tryClaimForCollection("PUR-1", 1, BnplFundingRail.SAVED_CARD, "card-1", 10_000L, leaseEnd.plusSeconds(30), leaseEnd.plusSeconds(1)))
+                .isTrue();
+        ledger.markFailed("PUR-1", 1, "CARD_DECLINED", 1, BnplInstalmentStatus.RETRY_PENDING, leaseEnd.plusSeconds(86_400), leaseEnd.plusSeconds(2));
+        ledger.resetRetryBackoff("PUR-1", 1, BnplFundingRail.SAVED_CARD, "card-2", leaseEnd.plusSeconds(3));
+        assertThat(ledger.tryClaimForCollection("PUR-1", 1, BnplFundingRail.SAVED_CARD, "card-2", 10_000L, leaseEnd.plusSeconds(60), leaseEnd.plusSeconds(4)))
+                .isTrue();
+        ledger.markCollected("PUR-1", 1, "COL-1", leaseEnd.plusSeconds(5));
+        assertThat(ledger.tryClaimForCollection("PUR-1", 1, BnplFundingRail.SAVED_CARD, "card-2", 10_000L, leaseEnd.plusSeconds(90), leaseEnd.plusSeconds(6)))
+                .isFalse();
+
+        // Permanent FAILED cannot be reclaimed
+        assertThat(ledger.tryClaimForCollection("PUR-2", 1, BnplFundingRail.SAVED_CARD, "card-x", 5_000L, leaseEnd, NOW))
+                .isTrue();
+        ledger.markFailed("PUR-2", 1, "HARD_DECLINE", 3, BnplInstalmentStatus.FAILED, leaseEnd.plusSeconds(86_400), NOW.plusSeconds(1));
+        assertThat(ledger.tryClaimForCollection("PUR-2", 1, BnplFundingRail.SAVED_CARD, "card-y", 5_000L, leaseEnd.plusSeconds(30), leaseEnd.plusSeconds(1)))
+                .isFalse();
+        ledger.clear();
+        assertThat(ledger.tryClaimForCollection("PUR-2", 1, BnplFundingRail.SAVED_CARD, "card-y", 5_000L, leaseEnd.plusSeconds(30), NOW))
+                .isTrue();
+
+        // Funding adapter mark & clear decline
+        SimulatedInFamilyFundingAdapter funding = new SimulatedInFamilyFundingAdapter();
+        funding.markFundingRefDeclined("card-decl");
+        assertThatThrownBy(() -> funding.collectInstalment(BnplFundingRail.SAVED_CARD, "card-decl", "P", 1, 1000L, "TRY"))
+                .isInstanceOf(BnplFundingCollectionPort.FundingCollectionException.class);
+        funding.clearFundingRefDeclined("card-decl");
+        assertThat(funding.collectInstalment(BnplFundingRail.SAVED_CARD, "card-decl", "P", 1, 1000L, "TRY"))
+                .contains("COL-SAVED_CARD-P-1");
+
+        // Repository lookups
+        InMemoryBnplPurchaseRepository repo = new InMemoryBnplPurchaseRepository();
+        MerchantBnplLimit lim = MerchantBnplLimit.assign(BnplLimitId.of("LIM-REPO"), "C", "M", 10_000L, "TRY", 6, true, NOW);
+        BnplPurchase pur = lim.authorizePurchase(BnplPurchaseId.of("PUR-REPO"), "ORD", 2_000L, "TRY", 2, BnplFundingRail.SAVED_CARD, "c1", TODAY, NOW);
+        pur.updateFundingSource(BnplFundingRail.SAVED_CARD, "c2", NOW.plusSeconds(5));
+        repo.save(pur);
+        assertThat(repo.findById(BnplPurchaseId.of("PUR-REPO"))).isPresent();
+        assertThat(repo.findById(null)).isEmpty();
+        assertThat(repo.findByLimitId(BnplLimitId.of("LIM-REPO"))).hasSize(1);
+        assertThat(repo.findByLimitId(null)).isEmpty();
     }
 }

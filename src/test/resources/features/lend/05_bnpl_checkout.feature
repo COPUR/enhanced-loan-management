@@ -1,7 +1,7 @@
-# Repo: COPUR/enhanced-loan-management (merged ELMS-32 #4 @f3334936)
-#   api/openapi/merchant-bnpl-v1.yaml: POST /api/v1/bnpl/limits, GET .../{limitId}, POST /api/v1/bnpl/purchases, POST /api/v1/bnpl/collections/run
+# Repo: COPUR/enhanced-loan-management (merged ELMS-32 #4 @f3334936; extended in MVP-4 LN-J4-BNPL 07_ln_j4_bnpl_collect.feature)
+#   api/openapi/merchant-bnpl-v1.yaml: POST /api/v1/bnpl/limits, GET .../{limitId}, POST /api/v1/bnpl/purchases, GET .../{purchaseId}, PATCH .../{purchaseId}/funding-source, POST .../{purchaseId}/dunning/retry, POST /api/v1/bnpl/collections/run
 #   api/asyncapi/merchant-bnpl-v1.yaml: evt.bnpl.limit.assigned.v1, evt.bnpl.purchase.created.v1, evt.bnpl.instalment.collected.v1, evt.bnpl.instalment.failed.v1
-# Steps v1.1 (STEP-CHANGES-v1.1.md)
+# Steps v1.1 (STEP-CHANGES-v1.1.md) — MVP-4 dunning & card-update retry covered by ELMS-55 / 07_ln_j4_bnpl_collect.feature
 @mvp @lend @LN-J3 @UC-LN-08
 Feature: Merchant BNPL checkout up to 12 instalments
   As a shopper
