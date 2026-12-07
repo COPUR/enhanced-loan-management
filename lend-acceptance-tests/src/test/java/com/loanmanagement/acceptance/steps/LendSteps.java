@@ -649,6 +649,11 @@ public class LendSteps {
 
     @Given("the shopper's card declines")
     public void shoppersCardDeclines() throws Exception {
+        if (context.lastBnplPurchaseId() != null && context.lastBnplPurchaseFundingRef() != null) {
+            TestcontainersStack.stubFundingDeclined(context.lastBnplPurchaseFundingRef());
+            kafkaEventProbe.resetCursorToEnd();
+            return;
+        }
         String fundingRef = "card-declined-1";
         context.setBnplFundingRef(fundingRef);
         TestcontainersStack.stubFundingDeclined(fundingRef);
@@ -666,6 +671,8 @@ public class LendSteps {
                 "POST", baseUrl(), "/api/v1/bnpl/purchases", body,
                 "idem-bnpl-dun-" + UUID.randomUUID(), context.activeMandateId());
         assertThat(res.status()).isEqualTo(201);
+        context.setLastBnplPurchaseId(objectMapper.readTree(res.body()).get("purchaseId").asText());
+        context.setLastBnplPurchaseFundingRef(fundingRef);
         kafkaEventProbe.resetCursorToEnd();
     }
 
@@ -700,6 +707,10 @@ public class LendSteps {
         HttpResult res = client.request(
                 "POST", baseUrl(), path, body, "idem-bnpl-pur-" + UUID.randomUUID(), context.activeMandateId());
         context.setLastRequest("POST", path, body, null, res);
+        if (res.status() == 201) {
+            context.setLastBnplPurchaseId(objectMapper.readTree(res.body()).get("purchaseId").asText());
+            context.setLastBnplPurchaseFundingRef(context.bnplFundingRef());
+        }
         kafkaEventProbe.drainNow();
     }
 

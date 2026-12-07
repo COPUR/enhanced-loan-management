@@ -10,6 +10,7 @@ const state = {
     summary: null,
     wallets: [],
     loans: [],
+    bnplPurchases: [],
     offers: [],
     activeOfferId: null,
     marketplaceSession: null,
@@ -411,6 +412,63 @@ function renderLoans() {
     const mobileCards = filtered.map((l) => el("article", { className: "mobile-record-card" }, el("div", { className: "mobile-record-head" }, el("div", undefined, el("h3", { className: "card-title" }, `${l.loanId} · ${formatAed(l.principalAed, l.currency)}`), el("p", { className: "meta-text" }, `${l.lenderName} · ${l.customerRef}`)), buildStatusBadge(l.status)), el("dl", { className: "mobile-record-dl" }, buildDetailPair("Instalments", `${l.paidInstalments} / ${l.totalInstalments} paid`, "tabular-nums"), buildDetailPair("Monthly", formatAed(l.monthlyInstalmentAed, l.currency), "tabular-nums"), buildDetailPair("APR", `${l.aprPct.toFixed(1)}%`, "tabular-nums"), buildDetailPair("Delinquency", buildStatusBadge(l.delinquencyBucket, l.daysPastDue > 0 ? `${l.daysPastDue}d DPD` : "CURRENT")))));
     container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
 }
+async function handleBnplDunningRetry(purchaseId) {
+    clearGlobalError();
+    const alertEl = document.getElementById("bnpl-dunning-alert");
+    const cardInput = document.getElementById("bnpl-retry-card-input");
+    if (alertEl) {
+        alertEl.hidden = true;
+        alertEl.textContent = "";
+    }
+    const replacementCard = cardInput?.value.trim() || "card-valid-j4-retry-1";
+    try {
+        await apiClient.updateBnplFundingSource(purchaseId, {
+            fundingRail: "SAVED_CARD",
+            fundingRef: replacementCard,
+        });
+        const sweep = await apiClient.retryBnplDunning(purchaseId);
+        await loadAllData();
+        announce(`Retried BNPL dunning for ${purchaseId}: collected=${sweep.collectedCount}, failed=${sweep.failedCount}.`);
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : "BNPL dunning retry failed.";
+        if (alertEl) {
+            alertEl.textContent = message;
+            alertEl.hidden = false;
+        }
+        else {
+            showGlobalError(err);
+        }
+    }
+}
+function renderBnplPurchases() {
+    const container = document.getElementById("bnpl-purchases-list");
+    if (!container)
+        return;
+    if (state.bnplPurchases.length === 0) {
+        container.replaceChildren(el("div", { className: "empty-state" }, "No merchant BNPL purchases recorded yet."));
+        return;
+    }
+    const cards = state.bnplPurchases.map((p) => {
+        const hasDunning = p.schedule.some((item) => item.status === "RETRY_PENDING" || item.status === "FAILED");
+        const scheduleChips = p.schedule.map((item) => el("span", { className: "meta-text" }, `#${item.instalmentNumber} ${item.dueDate} (${formatMinorAmount(item.amountMinorUnits, p.currency)}): `, buildStatusBadge(item.status)));
+        const retryBtn = hasDunning
+            ? el("button", {
+                type: "button",
+                id: `bnpl-retry-btn-${p.purchaseId}`,
+                className: "btn btn-primary",
+                "data-bnpl-retry-purchase": p.purchaseId,
+            }, "Update Card & Retry Dunning")
+            : el("span", { className: "meta-text" }, "Schedule healthy");
+        if (hasDunning && retryBtn instanceof HTMLButtonElement) {
+            retryBtn.addEventListener("click", () => {
+                void handleBnplDunningRetry(p.purchaseId);
+            });
+        }
+        return el("article", { className: "mobile-record-card", "data-bnpl-purchase-id": p.purchaseId }, el("div", { className: "mobile-record-head" }, el("div", undefined, el("h4", { className: "card-title" }, `${p.purchaseId} · ${formatMinorAmount(p.principalMinorUnits, p.currency)}`), el("p", { className: "meta-text" }, `Order ${p.orderId} · Rail ${p.fundingRail} (${p.fundingRef ?? "saved"})`)), retryBtn), el("div", { className: "collection-container" }, ...scheduleChips));
+    });
+    container.replaceChildren(...cards);
+}
 function updateVisibleSections() {
     const kpiSec = document.getElementById("section-kpis");
     const offersSec = document.getElementById("section-offers");
@@ -776,18 +834,20 @@ async function handleOperatorSignIn(event) {
 async function loadAllData() {
     clearGlobalError();
     try {
-        const [metrics, summary, walletsResp, loansResp, offersResp] = await Promise.all([
+        const [metrics, summary, walletsResp, loansResp, offersResp, bnplResp] = await Promise.all([
             apiClient.getOperationalMetrics(),
             apiClient.getDashboardSummary(),
             apiClient.listWallets(),
             apiClient.listLoans(),
             apiClient.listHitlApprovals(),
+            apiClient.listBnplPurchases().catch(() => ({ items: [] })),
         ]);
         state.metrics = metrics;
         state.summary = summary;
         state.wallets = walletsResp.items;
         state.loans = loansResp.items;
         state.offers = offersResp.items;
+        state.bnplPurchases = bnplResp.items;
         showSignInPanel(false);
         renderHealthStrip();
         renderSpotlight();
@@ -796,6 +856,7 @@ async function loadAllData() {
         renderMarketplaceOffers();
         renderWallets();
         renderLoans();
+        renderBnplPurchases();
         updateVisibleSections();
     }
     catch (err) {

@@ -1,0 +1,4 @@
+914b1fae32276cf5e4af375229ed09e0db4c9afbc2cb0420c408626cf4f3f83d  src/test/resources/features/lend/07_ln_j4_bnpl_collect.feature
+7cb8852eca943b45e020d69dbeca3e09476a2bb1987d9a63d5e55089787c2d91  lend-acceptance-tests/src/test/java/com/loanmanagement/acceptance/steps/LnJ4BnplSteps.java
+9ddfa07afe20494da1889ca25b839ead7c1c31e482b300652d559213d022ad11  docs/evidence/lend-proof/ln-j4-bnpl-fixtures.json
+49c2bd4edaa91d51f81c1f368531b5cbe17be79a7027a98883a5cb255057f4e8  ui/tests/e2e/ln-j4-bnpl-journey.mjs

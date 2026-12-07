@@ -5,9 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.loanmanagement.bnpl.application.command.AssignBnplLimitCommand;
 import com.loanmanagement.bnpl.application.command.CreateBnplPurchaseCommand;
 import com.loanmanagement.bnpl.application.command.RunDueCollectionsCommand;
+import com.loanmanagement.bnpl.application.command.UpdateBnplFundingSourceCommand;
 import com.loanmanagement.bnpl.application.exception.BnplLimitNotFoundException;
+import com.loanmanagement.bnpl.application.exception.BnplPurchaseNotFoundException;
 import com.loanmanagement.bnpl.application.exception.ConcurrentCollectionException;
 import com.loanmanagement.bnpl.application.exception.ConsentRequiredException;
+import com.loanmanagement.bnpl.application.exception.DunningRetryConflictException;
 import com.loanmanagement.bnpl.application.exception.IdempotencyConflictException;
 import com.loanmanagement.bnpl.application.exception.InsufficientBnplLimitException;
 import com.loanmanagement.bnpl.application.exception.MandateViolationException;
@@ -397,6 +400,61 @@ class MerchantBnplServiceTest {
         assertThat(realOutbox.pendingSnapshot()).isEmpty();
     }
 
+    @Test
+    void enforcesSingleCollectionAcrossNewIdempotencyKeysAndImmediateDunningRecoveryOnCardUpdate() {
+        BnplLimitView limit = service.assignLimit(
+                new AssignBnplLimitCommand("CUST-J4-1", "MERCH-HB-01", 600_000L, "TRY", 12, true),
+                "idem-j4-lim-00001", TRACEPARENT, "MND-J4");
+
+        // Purchase with declined card keeps available limit 480_000L and puts instalment 1 in dunning
+        fundingPort.failRef = "card-declined-j4";
+        BnplPurchaseView dunningPurchase = service.createPurchase(
+                new CreateBnplPurchaseCommand(
+                        limit.limitId(), "ORD-J4-DUN", 120_000L, "TRY", 6,
+                        BnplFundingRail.SAVED_CARD, "card-declined-j4", LocalDate.of(2026, 12, 5)),
+                "idem-j4-pur-00001", TRACEPARENT, "MND-J4");
+        assertThat(service.getLimit(limit.limitId()).availableMinorUnits()).isEqualTo(480_000L);
+
+        clock.set(Instant.parse("2027-01-05T09:00:00Z"));
+        CollectionSweepView failSweep = service.collectDueInstalments(
+                new RunDueCollectionsCommand(LocalDate.of(2027, 1, 5)),
+                "idem-j4-col-00001", TRACEPARENT, "MND-J4");
+        assertThat(failSweep.failedCount()).isEqualTo(1);
+        assertThat(service.getLimit(limit.limitId()).availableMinorUnits()).isEqualTo(480_000L);
+        assertThat(service.getPurchase(dunningPurchase.purchaseId()).schedule().getFirst().status())
+                .isEqualTo(BnplInstalmentStatus.RETRY_PENDING);
+        assertThat(service.listPurchases("CUST-J4-1", null).items()).hasSize(1);
+
+        // Update card and immediately run dunning retry without waiting +1 day
+        BnplPurchaseView updated = service.updateFundingSource(
+                dunningPurchase.purchaseId(),
+                new UpdateBnplFundingSourceCommand(BnplFundingRail.SAVED_CARD, "card-valid-j4-new"),
+                "idem-j4-upd-00001", TRACEPARENT, "MND-J4");
+        assertThat(updated.fundingRef()).isEqualTo("card-valid-j4-new");
+
+        CollectionSweepView retrySweep = service.retryDunning(
+                dunningPurchase.purchaseId(), "idem-j4-ret-00001", TRACEPARENT, "MND-J4");
+        assertThat(retrySweep.collectedCount()).isEqualTo(1);
+        assertThat(service.getLimit(limit.limitId()).availableMinorUnits()).isEqualTo(500_000L);
+        assertThat(service.getPurchase(dunningPurchase.purchaseId()).schedule().getFirst().status())
+                .isEqualTo(BnplInstalmentStatus.COLLECTED);
+
+        // Re-run due collections with a NEW Idempotency-Key -> zero duplicate collections
+        CollectionSweepView rerunSweep = service.collectDueInstalments(
+                new RunDueCollectionsCommand(LocalDate.of(2027, 1, 5)),
+                "idem-j4-col-00002", TRACEPARENT, "MND-J4");
+        assertThat(rerunSweep.dueEvaluatedCount()).isZero();
+        assertThat(rerunSweep.collectedCount()).isZero();
+        assertThat(service.getLimit(limit.limitId()).availableMinorUnits()).isEqualTo(500_000L);
+
+        // No remaining RETRY_PENDING -> 409 DunningRetryConflictException; missing purchase -> 404
+        assertThatThrownBy(() -> service.retryDunning(
+                dunningPurchase.purchaseId(), "idem-j4-ret-00002", TRACEPARENT, "MND-J4"))
+                .isInstanceOf(DunningRetryConflictException.class);
+        assertThatThrownBy(() -> service.getPurchase("PUR-MISSING"))
+                .isInstanceOf(BnplPurchaseNotFoundException.class);
+    }
+
     private static final class MutableClock extends Clock {
         private Instant instant;
 
@@ -440,6 +498,11 @@ class MerchantBnplServiceTest {
         @Override
         public Optional<MerchantBnplLimit> findById(BnplLimitId limitId) {
             return Optional.ofNullable(store.get(limitId.getValue()));
+        }
+
+        @Override
+        public List<MerchantBnplLimit> findAll() {
+            return List.copyOf(store.values());
         }
     }
 

@@ -1,6 +1,7 @@
 import {
   LendingApiError,
   LendingDashboardApiClient,
+  type BnplPurchaseView,
   type BusinessKpiCardView,
   type HitlOfferApprovalView,
   type LendingDashboardSummaryView,
@@ -24,6 +25,7 @@ interface DashboardState {
   summary: LendingDashboardSummaryView | null;
   wallets: WalletSummaryView[];
   loans: LoanSummaryView[];
+  bnplPurchases: BnplPurchaseView[];
   offers: HitlOfferApprovalView[];
   activeOfferId: string | null;
   marketplaceSession: MarketplaceSessionView | null;
@@ -47,6 +49,7 @@ const state: DashboardState = {
   summary: null,
   wallets: [],
   loans: [],
+  bnplPurchases: [],
   offers: [],
   activeOfferId: null,
   marketplaceSession: null,
@@ -91,7 +94,7 @@ async function ensureWebCryptoDpopKeyPair(): Promise<{ keyPair: CryptoKeyPair; p
 }
 
 async function signWebCryptoDpopProof(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH",
   pathOnly: string,
   accessToken?: string,
 ): Promise<string> {
@@ -122,7 +125,7 @@ async function signWebCryptoDpopProof(
 // In-memory-only FAPI2 DPoP session descriptor (never persisted to browser storage)
 const inMemoryCredentials = {
   accessToken: "elms40-in-memory-dry-run-token",
-  createDpopProof: async (method: "GET" | "POST", path: string, accessToken?: string): Promise<string> => {
+  createDpopProof: async (method: "GET" | "POST" | "PATCH", path: string, accessToken?: string): Promise<string> => {
     if (activeDpopKeyPair && activeDpopPublicJwk) {
       return signWebCryptoDpopProof(method, path, accessToken);
     }
@@ -819,6 +822,91 @@ function renderLoans(): void {
   container.replaceChildren(desktopTable, el("div", { className: "mobile-card-list" }, ...mobileCards));
 }
 
+async function handleBnplDunningRetry(purchaseId: string): Promise<void> {
+  clearGlobalError();
+  const alertEl = document.getElementById("bnpl-dunning-alert");
+  const cardInput = document.getElementById("bnpl-retry-card-input") as HTMLInputElement | null;
+  if (alertEl) {
+    alertEl.hidden = true;
+    alertEl.textContent = "";
+  }
+  const replacementCard = cardInput?.value.trim() || "card-valid-j4-retry-1";
+  try {
+    await apiClient.updateBnplFundingSource(purchaseId, {
+      fundingRail: "SAVED_CARD",
+      fundingRef: replacementCard,
+    });
+    const sweep = await apiClient.retryBnplDunning(purchaseId);
+    await loadAllData();
+    announce(`Retried BNPL dunning for ${purchaseId}: collected=${sweep.collectedCount}, failed=${sweep.failedCount}.`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "BNPL dunning retry failed.";
+    if (alertEl) {
+      alertEl.textContent = message;
+      alertEl.hidden = false;
+    } else {
+      showGlobalError(err);
+    }
+  }
+}
+
+function renderBnplPurchases(): void {
+  const container = document.getElementById("bnpl-purchases-list");
+  if (!container) return;
+
+  if (state.bnplPurchases.length === 0) {
+    container.replaceChildren(el("div", { className: "empty-state" }, "No merchant BNPL purchases recorded yet."));
+    return;
+  }
+
+  const cards = state.bnplPurchases.map((p) => {
+    const hasDunning = p.schedule.some((item) => item.status === "RETRY_PENDING" || item.status === "FAILED");
+    const scheduleChips = p.schedule.map((item) =>
+      el(
+        "span",
+        { className: "meta-text" },
+        `#${item.instalmentNumber} ${item.dueDate} (${formatMinorAmount(item.amountMinorUnits, p.currency)}): `,
+        buildStatusBadge(item.status),
+      ),
+    );
+    const retryBtn = hasDunning
+      ? el(
+          "button",
+          {
+            type: "button",
+            id: `bnpl-retry-btn-${p.purchaseId}`,
+            className: "btn btn-primary",
+            "data-bnpl-retry-purchase": p.purchaseId,
+          },
+          "Update Card & Retry Dunning",
+        )
+      : el("span", { className: "meta-text" }, "Schedule healthy");
+    if (hasDunning && retryBtn instanceof HTMLButtonElement) {
+      retryBtn.addEventListener("click", () => {
+        void handleBnplDunningRetry(p.purchaseId);
+      });
+    }
+    return el(
+      "article",
+      { className: "mobile-record-card", "data-bnpl-purchase-id": p.purchaseId },
+      el(
+        "div",
+        { className: "mobile-record-head" },
+        el(
+          "div",
+          undefined,
+          el("h4", { className: "card-title" }, `${p.purchaseId} · ${formatMinorAmount(p.principalMinorUnits, p.currency)}`),
+          el("p", { className: "meta-text" }, `Order ${p.orderId} · Rail ${p.fundingRail} (${p.fundingRef ?? "saved"})`),
+        ),
+        retryBtn,
+      ),
+      el("div", { className: "collection-container" }, ...scheduleChips),
+    );
+  });
+
+  container.replaceChildren(...cards);
+}
+
 function updateVisibleSections(): void {
   const kpiSec = document.getElementById("section-kpis");
   const offersSec = document.getElementById("section-offers");
@@ -1280,18 +1368,20 @@ async function handleOperatorSignIn(event: SubmitEvent): Promise<void> {
 async function loadAllData(): Promise<void> {
   clearGlobalError();
   try {
-    const [metrics, summary, walletsResp, loansResp, offersResp] = await Promise.all([
+    const [metrics, summary, walletsResp, loansResp, offersResp, bnplResp] = await Promise.all([
       apiClient.getOperationalMetrics(),
       apiClient.getDashboardSummary(),
       apiClient.listWallets(),
       apiClient.listLoans(),
       apiClient.listHitlApprovals(),
+      apiClient.listBnplPurchases().catch(() => ({ items: [] as BnplPurchaseView[] })),
     ]);
     state.metrics = metrics;
     state.summary = summary;
     state.wallets = walletsResp.items;
     state.loans = loansResp.items;
     state.offers = offersResp.items;
+    state.bnplPurchases = bnplResp.items;
 
     showSignInPanel(false);
     renderHealthStrip();
@@ -1301,6 +1391,7 @@ async function loadAllData(): Promise<void> {
     renderMarketplaceOffers();
     renderWallets();
     renderLoans();
+    renderBnplPurchases();
     updateVisibleSections();
   } catch (err) {
     if (err instanceof LendingApiError && err.status === 401) {

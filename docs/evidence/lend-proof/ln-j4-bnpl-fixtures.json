@@ -1,0 +1,30 @@
+{
+  "journeyId": "LN-J4-BNPL",
+  "shopperRef": "s-1",
+  "merchantId": "MERCH-HB-01",
+  "approvedLimitMinorUnits": 600000,
+  "purchaseMinorUnits": 120000,
+  "instalmentsCount": 6,
+  "expectedAvailableAfterPurchaseMinor": 480000,
+  "expectedAvailableAfterFirstCollectMinor": 500000,
+  "currency": "TRY",
+  "firstDueDate": "2027-01-05",
+  "healthyCardRef": "card-valid-j4-1",
+  "declinedCardRef": "card-declined-j4-1",
+  "validRetryCardRef": "card-valid-j4-retry-1",
+  "expectedCollectedStatus": "COLLECTED",
+  "expectedDunningStatus": "RETRY_PENDING",
+  "uiSelectors": {
+    "signinPanel": "#operator-signin-panel",
+    "signinUser": "#signin-username",
+    "signinSecret": "#signin-password",
+    "signinBtn": "#signin-submit-btn",
+    "refreshBtn": "#refresh-btn",
+    "loansNav": ".nav-item[data-nav=\"loans\"]",
+    "bnplSection": "#bnpl-dunning-section",
+    "bnplPurchasesList": "#bnpl-purchases-list",
+    "bnplCardInput": "#bnpl-retry-card-input",
+    "bnplRetrySubmitBtn": "#bnpl-retry-submit-btn",
+    "bnplStatusAlert": "#bnpl-dunning-alert"
+  }
+}

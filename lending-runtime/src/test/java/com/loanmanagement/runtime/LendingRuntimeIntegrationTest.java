@@ -1016,6 +1016,120 @@ class LendingRuntimeIntegrationTest {
                 .andExpect(jsonPath("$.outstandingMinor").value(0));
     }
 
+    @Test
+    void executesLnJ4BnplCollectionLedgerDunningAndCardRetryWithPostgres() throws Exception {
+        String tokenUrl = "http://localhost/oauth2/token";
+        MvcResult tokenRes = mockMvc.perform(post("/oauth2/token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("DPoP", signDpop("POST", tokenUrl, null))
+                        .content("{\"username\":\"lend-operator\",\"password\":\"" + TEST_SECRET + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String accessToken = objectMapper.readTree(tokenRes.getResponse().getContentAsString())
+                .get("access_token").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String customerRef = "CUST-J4-IT-" + suffix;
+        String declinedCard = "card-declined-it-" + suffix;
+        String validCard = "card-valid-it-" + suffix;
+
+        mockMvc.perform(put("/api/v1/acceptance/bnpl/funding-refs/" + declinedCard)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("PUT", "http://localhost/api/v1/acceptance/bnpl/funding-refs/" + declinedCard, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .content("{\"declined\":true}"))
+                .andExpect(status().isNoContent());
+
+        MvcResult limitRes = mockMvc.perform(post("/api/v1/bnpl/limits")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", "http://localhost/api/v1/bnpl/limits", accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-j4-it-lim-" + suffix)
+                        .content("{\"customerRef\":\"" + customerRef + "\",\"merchantId\":\"MERCH-HB-01\",\"approvedLimitMinorUnits\":600000,\"currency\":\"TRY\",\"maxInstalments\":12,\"consentGranted\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String limitId = objectMapper.readTree(limitRes.getResponse().getContentAsString()).get("limitId").asText();
+
+        MvcResult purRes = mockMvc.perform(post("/api/v1/bnpl/purchases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", "http://localhost/api/v1/bnpl/purchases", accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-j4-it-pur-" + suffix)
+                        .content("{\"limitId\":\"" + limitId + "\",\"orderId\":\"ORD-J4-IT-" + suffix + "\",\"amountMinorUnits\":120000,\"currency\":\"TRY\",\"instalmentsCount\":6,\"fundingRail\":\"SAVED_CARD\",\"fundingRef\":\"" + declinedCard + "\",\"purchaseDate\":\"2026-12-05\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String purchaseId = objectMapper.readTree(purRes.getResponse().getContentAsString()).get("purchaseId").asText();
+
+        mockMvc.perform(post("/api/v1/bnpl/collections/run")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", "http://localhost/api/v1/bnpl/collections/run", accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-j4-it-col1-" + suffix)
+                        .content("{\"asOfDate\":\"2027-01-05\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/bnpl/purchases/" + purchaseId)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("GET", "http://localhost/api/v1/bnpl/purchases/" + purchaseId, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedule[0].status").value("RETRY_PENDING"));
+
+        mockMvc.perform(get("/api/v1/bnpl/limits/" + limitId)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("GET", "http://localhost/api/v1/bnpl/limits/" + limitId, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableMinorUnits").value(480000));
+
+        mockMvc.perform(patch("/api/v1/bnpl/purchases/" + purchaseId + "/funding-source")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("PATCH", "http://localhost/api/v1/bnpl/purchases/" + purchaseId + "/funding-source", accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-j4-it-upd-" + suffix)
+                        .content("{\"fundingRail\":\"SAVED_CARD\",\"fundingRef\":\"" + validCard + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fundingRef").value(validCard));
+
+        mockMvc.perform(post("/api/v1/bnpl/purchases/" + purchaseId + "/dunning/retry")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("POST", "http://localhost/api/v1/bnpl/purchases/" + purchaseId + "/dunning/retry", accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-j4-it-ret-" + suffix)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.collectedCount").value(1));
+
+        mockMvc.perform(get("/api/v1/bnpl/purchases/" + purchaseId)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("GET", "http://localhost/api/v1/bnpl/purchases/" + purchaseId, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedule[0].status").value("COLLECTED"));
+
+        mockMvc.perform(get("/api/v1/bnpl/limits/" + limitId)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", signDpop("GET", "http://localhost/api/v1/bnpl/limits/" + limitId, accessToken))
+                        .header("X-FAPI-Interaction-ID", UUID.randomUUID().toString())
+                        .header("traceparent", TRACEPARENT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableMinorUnits").value(500000));
+    }
+
     private String signDpop(String method, String url, String accessToken) throws Exception {
         JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
                 .jwtID(UUID.randomUUID().toString())

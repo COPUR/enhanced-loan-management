@@ -526,6 +526,9 @@ export function startDryRunHarnessServer(publicDir) {
         const items = (status ? data.loans.filter((l) => l.status === status) : data.loans).map(toLoanApiView);
         return sendJson(res, 200, { items, totalCount: items.length, dryRun: true });
       }
+      if (req.method === "GET" && pathname === "/api/v1/bnpl/purchases") {
+        return sendJson(res, 200, { items: [], totalCount: 0 });
+      }
       if (req.method === "GET" && pathname === "/api/v1/lend/mcp/hitl-approvals") {
         const status = url.searchParams.get("status");
         const items = (status ? data.offers.filter((o) => o.status === status) : data.offers).map(toOfferApiView);

@@ -297,6 +297,22 @@
               </div>
             </div>
             <div id="loans-collection" class="collection-container"></div>
+            <div id="bnpl-dunning-section" class="spotlight-card" aria-labelledby="bnpl-dunning-heading">
+              <div class="spotlight-header">
+                <div>
+                  <h3 id="bnpl-dunning-heading" class="card-title">Merchant BNPL Collections &amp; Dunning Recovery (LN-J4-BNPL)</h3>
+                  <p class="meta-text">Inspect instalment collection states, replace declined saved cards, and retry pending dunning collections once.</p>
+                </div>
+              </div>
+              <div class="decision-form">
+                <div class="field-group">
+                  <label for="bnpl-retry-card-input" class="field-label">Replacement Card / Funding Reference</label>
+                  <input id="bnpl-retry-card-input" type="text" class="text-input" placeholder="card-valid-j4-retry-1" autocomplete="off" />
+                </div>
+                <div id="bnpl-dunning-alert" class="alert-banner" role="alert" hidden></div>
+              </div>
+              <div id="bnpl-purchases-list" class="collection-container"></div>
+            </div>
           </section>
         </main>
       </div>

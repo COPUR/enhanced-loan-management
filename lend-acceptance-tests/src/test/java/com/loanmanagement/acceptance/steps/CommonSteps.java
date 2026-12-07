@@ -8,6 +8,7 @@ import com.loanmanagement.acceptance.infrastructure.LendAcceptanceConfig.Resetta
 import com.loanmanagement.acceptance.infrastructure.LendAcceptanceConfig.ResettableOfferSessionRepository;
 import com.loanmanagement.acceptance.infrastructure.LendSchemaInitializer;
 import com.loanmanagement.acceptance.infrastructure.MutableLendClock;
+import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplCollectionLedger;
 import com.loanmanagement.acceptance.support.Fapi2DpopClient;
 import com.loanmanagement.acceptance.support.Fapi2DpopClient.HttpResult;
 import com.loanmanagement.acceptance.support.KafkaEventProbe;
@@ -72,6 +73,9 @@ public class CommonSteps {
     private ResettableBnplPurchaseRepository bnplPurchaseRepository;
 
     @Autowired
+    private InMemoryBnplCollectionLedger bnplCollectionLedger;
+
+    @Autowired
     private MutableLendClock businessClock;
 
     @Autowired
@@ -91,6 +95,7 @@ public class CommonSteps {
         disbursementRepository.clear();
         bnplLimitRepository.clear();
         bnplPurchaseRepository.clear();
+        bnplCollectionLedger.clear();
         businessClock.reset();
         TestcontainersStack.resetWireMockDefaults();
         kafkaEventProbe.resetCursorToEnd();

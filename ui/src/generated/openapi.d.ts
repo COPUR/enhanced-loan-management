@@ -106,6 +106,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bnpl/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List BNPL purchases and instalment dunning schedules (LN-J4-BNPL) */
+        get: operations["listBnplPurchases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bnpl/purchases/{purchaseId}/funding-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Replace card or wallet funding source on a BNPL purchase and reset dunning backoff */
+        patch: operations["updateBnplPurchaseFundingSource"];
+        trace?: never;
+    };
+    "/api/v1/bnpl/purchases/{purchaseId}/dunning/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry due dunning collection once for RETRY_PENDING instalments on a BNPL purchase */
+        post: operations["retryBnplDunning"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lend/mcp/hitl-approvals": {
         parameters: {
             query?: never;
@@ -375,6 +426,53 @@ export interface components {
             kfsAcknowledged: boolean;
             reason: string;
         };
+        BnplInstalmentView: {
+            instalmentNumber: number;
+            /** Format: date */
+            dueDate: string;
+            /** Format: int64 */
+            amountMinorUnits: number;
+            /** @enum {string} */
+            status: "SCHEDULED" | "COLLECTED" | "RETRY_PENDING" | "FAILED";
+            retryAttempt: number;
+            collectionRef?: string | null;
+            lastFailureReason?: string | null;
+            /** Format: date-time */
+            nextRetryAtUtc?: string | null;
+        };
+        UpdateBnplFundingSourceRequest: {
+            /** @enum {string} */
+            fundingRail: "SAVED_CARD" | "FAMILY_WALLET";
+            fundingRef: string;
+        };
+        BnplPurchaseView: {
+            purchaseId: string;
+            limitId: string;
+            merchantId: string;
+            orderId: string;
+            /** Format: int64 */
+            principalMinorUnits: number;
+            currency: string;
+            instalmentsCount: number;
+            /** @enum {string} */
+            fundingRail: "SAVED_CARD" | "FAMILY_WALLET";
+            fundingRef?: string | null;
+            schedule: components["schemas"]["BnplInstalmentView"][];
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        BnplPurchaseListResponse: {
+            items: components["schemas"]["BnplPurchaseView"][];
+        };
+        BnplCollectionSweepView: {
+            /** Format: date */
+            asOfDate: string;
+            dueEvaluatedCount: number;
+            collectedCount: number;
+            failedCount: number;
+            /** Format: int64 */
+            collectedMinorUnits: number;
+        };
         ProblemDetail: {
             type?: string;
             title: string;
@@ -604,6 +702,113 @@ export interface operations {
             404: components["responses"]["ProblemResponse"];
             409: components["responses"]["ProblemResponse"];
             422: components["responses"]["ProblemResponse"];
+        };
+    };
+    listBnplPurchases: {
+        parameters: {
+            query?: {
+                customerRef?: string;
+                limitId?: string;
+            };
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description BNPL purchases list */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BnplPurchaseListResponse"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+        };
+    };
+    updateBnplPurchaseFundingSource: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                purchaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBnplFundingSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated BNPL purchase */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BnplPurchaseView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+        };
+    };
+    retryBnplDunning: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                purchaseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dunning retry sweep summary */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BnplCollectionSweepView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
         };
     };
     listHitlOfferApprovals: {

@@ -97,6 +97,13 @@ public class BnplInstalment {
         this.updatedAt = Objects.requireNonNull(now, "now must not be null");
     }
 
+    public void resetRetryBackoff(Instant now) {
+        if (this.status == BnplInstalmentStatus.RETRY_PENDING) {
+            this.nextRetryAtUtc = Objects.requireNonNull(now, "now must not be null");
+            this.updatedAt = now;
+        }
+    }
+
     public int getInstalmentNumber() {
         return instalmentNumber;
     }

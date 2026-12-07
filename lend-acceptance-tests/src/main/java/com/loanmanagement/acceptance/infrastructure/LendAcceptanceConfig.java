@@ -5,10 +5,12 @@ import com.loanmanagement.acceptance.application.LendCoreService;
 import com.loanmanagement.bnpl.application.service.MerchantBnplService;
 import com.loanmanagement.bnpl.domain.model.BnplLimitId;
 import com.loanmanagement.bnpl.domain.model.BnplPurchase;
+import com.loanmanagement.bnpl.domain.model.BnplPurchaseId;
 import com.loanmanagement.bnpl.domain.model.MerchantBnplLimit;
 import com.loanmanagement.bnpl.domain.port.BnplLimitRepository;
 import com.loanmanagement.bnpl.domain.port.BnplPurchaseRepository;
 import com.loanmanagement.bnpl.infrastructure.adapter.outbox.KafkaBnplOutboxAdapter;
+import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplCollectionLedger;
 import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplIdempotencyStore;
 import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplMandatePolicy;
 import com.loanmanagement.marketplace.application.service.LoanMarketplaceService;
@@ -162,11 +164,18 @@ public class LendAcceptanceConfig {
 
     @Bean
     @Primary
+    public InMemoryBnplCollectionLedger resettableBnplCollectionLedger() {
+        return new InMemoryBnplCollectionLedger();
+    }
+
+    @Bean
+    @Primary
     public MerchantBnplService lendAcceptanceBnplService(
             @Value("${lend.acceptance.wiremock-url:http://localhost:8089}") String wiremockUrl,
             ObjectMapper objectMapper,
             ResettableBnplLimitRepository limitRepo,
             ResettableBnplPurchaseRepository purchaseRepo,
+            InMemoryBnplCollectionLedger collectionLedger,
             KafkaBnplOutboxAdapter outboxAdapter,
             MutableLendClock mutableLendClock) {
         return new MerchantBnplService(
@@ -176,6 +185,8 @@ public class LendAcceptanceConfig {
                 outboxAdapter,
                 new InMemoryBnplIdempotencyStore(mutableLendClock),
                 new InMemoryBnplMandatePolicy(10_000_000L, 50_000_000L),
+                collectionLedger,
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
                 mutableLendClock,
                 12,
                 3);
@@ -277,6 +288,11 @@ public class LendAcceptanceConfig {
             return Optional.ofNullable(store.get(limitId.getValue()));
         }
 
+        @Override
+        public List<MerchantBnplLimit> findAll() {
+            return List.copyOf(store.values());
+        }
+
         public void clear() {
             store.clear();
         }
@@ -294,6 +310,21 @@ public class LendAcceptanceConfig {
         @Override
         public List<BnplPurchase> findAll() {
             return List.copyOf(store.values());
+        }
+
+        @Override
+        public Optional<BnplPurchase> findById(BnplPurchaseId purchaseId) {
+            return purchaseId == null ? Optional.empty() : Optional.ofNullable(store.get(purchaseId.getValue()));
+        }
+
+        @Override
+        public List<BnplPurchase> findByLimitId(BnplLimitId limitId) {
+            if (limitId == null) {
+                return List.of();
+            }
+            return store.values().stream()
+                    .filter(p -> limitId.equals(p.getLimitId()))
+                    .toList();
         }
 
         public void clear() {

@@ -16,8 +16,8 @@ public class BnplPurchase {
     private final long principalMinorUnits;
     private final String currency;
     private final int instalmentsCount;
-    private final BnplFundingRail fundingRail;
-    private final String fundingRef;
+    private BnplFundingRail fundingRail;
+    private String fundingRef;
     private final Instant createdAt;
     private final List<BnplInstalment> schedule;
 
@@ -156,5 +156,18 @@ public class BnplPurchase {
 
     public List<BnplInstalment> getSchedule() {
         return Collections.unmodifiableList(schedule);
+    }
+
+    public void updateFundingSource(BnplFundingRail newRail, String newFundingRef, Instant now) {
+        Objects.requireNonNull(newRail, "fundingRail must not be null");
+        Objects.requireNonNull(now, "now must not be null");
+        if (newFundingRef == null || newFundingRef.isBlank()) {
+            throw new IllegalArgumentException("fundingRef must not be blank");
+        }
+        this.fundingRail = newRail;
+        this.fundingRef = newFundingRef.trim();
+        for (BnplInstalment instalment : schedule) {
+            instalment.resetRetryBackoff(now);
+        }
     }
 }

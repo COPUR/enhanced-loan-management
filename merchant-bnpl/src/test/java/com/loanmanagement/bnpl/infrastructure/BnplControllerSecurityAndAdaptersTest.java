@@ -7,6 +7,7 @@ import com.loanmanagement.bnpl.infrastructure.adapter.funding.SimulatedInFamilyF
 import com.loanmanagement.bnpl.infrastructure.adapter.in.web.BnplController;
 import com.loanmanagement.bnpl.infrastructure.adapter.in.web.BnplProblemAdvice;
 import com.loanmanagement.bnpl.infrastructure.adapter.outbox.KafkaBnplOutboxAdapter;
+import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplCollectionLedger;
 import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplIdempotencyStore;
 import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplLimitRepository;
 import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplMandatePolicy;
@@ -78,6 +79,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -146,10 +148,16 @@ class BnplControllerSecurityAndAdaptersTest {
         }
 
         @Bean
+        InMemoryBnplCollectionLedger collectionLedger() {
+            return new InMemoryBnplCollectionLedger();
+        }
+
+        @Bean
         MerchantBnplService merchantBnplService(
                 KafkaBnplOutboxAdapter outboxAdapter,
                 InMemoryBnplMandatePolicy mandatePolicy,
                 SimulatedInFamilyFundingAdapter fundingAdapter,
+                InMemoryBnplCollectionLedger collectionLedger,
                 Clock clock) {
             return new MerchantBnplService(
                     new InMemoryBnplLimitRepository(),
@@ -158,6 +166,8 @@ class BnplControllerSecurityAndAdaptersTest {
                     outboxAdapter,
                     new InMemoryBnplIdempotencyStore(clock),
                     mandatePolicy,
+                    collectionLedger,
+                    org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
                     clock,
                     12,
                     3);
@@ -264,6 +274,57 @@ class BnplControllerSecurityAndAdaptersTest {
         assertThat(new String(last.headers().lastHeader("mandateid").value(), StandardCharsets.UTF_8)).isEqualTo("MND-HTTP-BNPL");
         JsonNode payload = MAPPER.readTree(last.value());
         assertThat(payload.get("amountMinorUnits").asLong()).isEqualTo(10_000L);
+
+        // List & query purchases, update funding source, and exercise 404/409 ProblemDetails
+        MvcResult listRes = mockMvc.perform(get("/api/v1/bnpl/purchases?customerRef=CUST-H1")
+                        .header("Authorization", "DPoP " + fullToken)
+                        .header("DPoP", signedDpopProof("GET", "http://localhost/api/v1/bnpl/purchases", fullToken))
+                        .header("X-FAPI-Interaction-ID", INTERACTION_ID)
+                        .header("traceparent", TRACEPARENT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].limitId").value(limitId))
+                .andReturn();
+        String purchaseId = MAPPER.readTree(listRes.getResponse().getContentAsString()).path("items").get(0).path("purchaseId").asText();
+
+        mockMvc.perform(get("/api/v1/bnpl/purchases/{purchaseId}", purchaseId)
+                        .header("Authorization", "DPoP " + fullToken)
+                        .header("DPoP", signedDpopProof("GET", "http://localhost/api/v1/bnpl/purchases/" + purchaseId, fullToken))
+                        .header("X-FAPI-Interaction-ID", INTERACTION_ID)
+                        .header("traceparent", TRACEPARENT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.purchaseId").value(purchaseId));
+
+        mockMvc.perform(patch("/api/v1/bnpl/purchases/{purchaseId}/funding-source", purchaseId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "DPoP " + fullToken)
+                        .header("DPoP", signedDpopProof("PATCH", "http://localhost/api/v1/bnpl/purchases/" + purchaseId + "/funding-source", fullToken))
+                        .header("X-FAPI-Interaction-ID", INTERACTION_ID)
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-http-bnpl-upd1")
+                        .header("X-Agent-Mandate-ID", "MND-HTTP-BNPL")
+                        .content("""
+                                {"fundingRail":"SAVED_CARD","fundingRef":"card-http-updated"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fundingRef").value("card-http-updated"));
+
+        mockMvc.perform(post("/api/v1/bnpl/purchases/{purchaseId}/dunning/retry", purchaseId)
+                        .header("Authorization", "DPoP " + fullToken)
+                        .header("DPoP", signedDpopProof("POST", "http://localhost/api/v1/bnpl/purchases/" + purchaseId + "/dunning/retry", fullToken))
+                        .header("X-FAPI-Interaction-ID", INTERACTION_ID)
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-http-bnpl-ret409")
+                        .header("X-Agent-Mandate-ID", "MND-HTTP-BNPL"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUNNING_RETRY_NOT_APPLICABLE"));
+
+        mockMvc.perform(get("/api/v1/bnpl/purchases/PUR-UNKNOWN")
+                        .header("Authorization", "DPoP " + fullToken)
+                        .header("DPoP", signedDpopProof("GET", "http://localhost/api/v1/bnpl/purchases/PUR-UNKNOWN", fullToken))
+                        .header("X-FAPI-Interaction-ID", INTERACTION_ID)
+                        .header("traceparent", TRACEPARENT))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("BNPL_PURCHASE_NOT_FOUND"));
     }
 
     @Test

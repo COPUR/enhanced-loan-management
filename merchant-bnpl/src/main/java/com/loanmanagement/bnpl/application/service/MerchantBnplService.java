@@ -7,10 +7,13 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.loanmanagement.bnpl.application.command.AssignBnplLimitCommand;
 import com.loanmanagement.bnpl.application.command.CreateBnplPurchaseCommand;
 import com.loanmanagement.bnpl.application.command.RunDueCollectionsCommand;
+import com.loanmanagement.bnpl.application.command.UpdateBnplFundingSourceCommand;
 import com.loanmanagement.bnpl.application.exception.BnplLimitNotFoundException;
+import com.loanmanagement.bnpl.application.exception.BnplPurchaseNotFoundException;
 import com.loanmanagement.bnpl.application.exception.BnplRuleViolationException;
 import com.loanmanagement.bnpl.application.exception.ConcurrentCollectionException;
 import com.loanmanagement.bnpl.application.exception.ConsentRequiredException;
+import com.loanmanagement.bnpl.application.exception.DunningRetryConflictException;
 import com.loanmanagement.bnpl.application.exception.InsufficientBnplLimitException;
 import com.loanmanagement.bnpl.application.port.BnplIdempotencyPort;
 import com.loanmanagement.bnpl.application.port.BnplMandatePort;
@@ -18,6 +21,7 @@ import com.loanmanagement.bnpl.application.port.BnplOutboxMessage;
 import com.loanmanagement.bnpl.application.port.BnplOutboxPort;
 import com.loanmanagement.bnpl.application.view.BnplInstalmentView;
 import com.loanmanagement.bnpl.application.view.BnplLimitView;
+import com.loanmanagement.bnpl.application.view.BnplPurchaseListView;
 import com.loanmanagement.bnpl.application.view.BnplPurchaseView;
 import com.loanmanagement.bnpl.application.view.CollectionSweepView;
 import com.loanmanagement.bnpl.domain.event.BnplDomainEvent;
@@ -27,19 +31,25 @@ import com.loanmanagement.bnpl.domain.event.BnplLimitAssignedEvent;
 import com.loanmanagement.bnpl.domain.event.BnplPurchaseCreatedEvent;
 import com.loanmanagement.bnpl.domain.model.BnplFundingRail;
 import com.loanmanagement.bnpl.domain.model.BnplInstalment;
+import com.loanmanagement.bnpl.domain.model.BnplInstalmentStatus;
 import com.loanmanagement.bnpl.domain.model.BnplLimitId;
 import com.loanmanagement.bnpl.domain.model.BnplLimitStatus;
 import com.loanmanagement.bnpl.domain.model.BnplPurchase;
 import com.loanmanagement.bnpl.domain.model.BnplPurchaseId;
 import com.loanmanagement.bnpl.domain.model.MerchantBnplLimit;
+import com.loanmanagement.bnpl.domain.port.BnplCollectionLedgerPort;
 import com.loanmanagement.bnpl.domain.port.BnplFundingCollectionPort;
 import com.loanmanagement.bnpl.domain.port.BnplLimitRepository;
 import com.loanmanagement.bnpl.domain.port.BnplPurchaseRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -49,6 +59,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -58,7 +69,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 @Service
-@Transactional
 public class MerchantBnplService {
 
     private static final Logger log = LoggerFactory.getLogger(MerchantBnplService.class);
@@ -67,6 +77,7 @@ public class MerchantBnplService {
     private static final String CE_SOURCE = "urn:bank:svc-ln-merchant-bnpl:lend";
     private static final Pattern IDEMPOTENCY_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]{16,64}$");
     private static final SecureRandom TRACE_RANDOM = new SecureRandom();
+    private static final Duration COLLECTION_LEASE = Duration.ofSeconds(30);
 
     private final BnplLimitRepository limitRepository;
     private final BnplPurchaseRepository purchaseRepository;
@@ -74,6 +85,8 @@ public class MerchantBnplService {
     private final BnplOutboxPort outboxPort;
     private final BnplIdempotencyPort idempotencyPort;
     private final BnplMandatePort mandatePort;
+    private final BnplCollectionLedgerPort collectionLedger;
+    private final TransactionOperations transactionOps;
     private final Clock clock;
     private final ObjectMapper objectMapper;
     private final int configuredMaxInstalments;
@@ -88,6 +101,29 @@ public class MerchantBnplService {
             BnplFundingCollectionPort fundingCollectionPort,
             BnplOutboxPort outboxPort,
             BnplIdempotencyPort idempotencyPort,
+            BnplMandatePort mandatePort,
+            ObjectProvider<BnplCollectionLedgerPort> ledgerProvider,
+            ObjectProvider<PlatformTransactionManager> txManagerProvider) {
+        this(
+                limitRepository,
+                purchaseRepository,
+                fundingCollectionPort,
+                outboxPort,
+                idempotencyPort,
+                mandatePort,
+                ledgerProvider.getIfAvailable(FallbackCollectionLedger::new),
+                txOperationsOf(txManagerProvider.getIfAvailable()),
+                Clock.systemUTC(),
+                MerchantBnplLimit.HARD_MAX_INSTALMENTS,
+                3);
+    }
+
+    public MerchantBnplService(
+            BnplLimitRepository limitRepository,
+            BnplPurchaseRepository purchaseRepository,
+            BnplFundingCollectionPort fundingCollectionPort,
+            BnplOutboxPort outboxPort,
+            BnplIdempotencyPort idempotencyPort,
             BnplMandatePort mandatePort) {
         this(
                 limitRepository,
@@ -96,6 +132,8 @@ public class MerchantBnplService {
                 outboxPort,
                 idempotencyPort,
                 mandatePort,
+                new FallbackCollectionLedger(),
+                TransactionOperations.withoutTransaction(),
                 Clock.systemUTC(),
                 MerchantBnplLimit.HARD_MAX_INSTALMENTS,
                 3);
@@ -111,12 +149,40 @@ public class MerchantBnplService {
             Clock clock,
             int configuredMaxInstalments,
             int maxRetryAttempts) {
+        this(
+                limitRepository,
+                purchaseRepository,
+                fundingCollectionPort,
+                outboxPort,
+                idempotencyPort,
+                mandatePort,
+                new FallbackCollectionLedger(),
+                TransactionOperations.withoutTransaction(),
+                clock,
+                configuredMaxInstalments,
+                maxRetryAttempts);
+    }
+
+    public MerchantBnplService(
+            BnplLimitRepository limitRepository,
+            BnplPurchaseRepository purchaseRepository,
+            BnplFundingCollectionPort fundingCollectionPort,
+            BnplOutboxPort outboxPort,
+            BnplIdempotencyPort idempotencyPort,
+            BnplMandatePort mandatePort,
+            BnplCollectionLedgerPort collectionLedger,
+            TransactionOperations transactionOps,
+            Clock clock,
+            int configuredMaxInstalments,
+            int maxRetryAttempts) {
         this.limitRepository = Objects.requireNonNull(limitRepository);
         this.purchaseRepository = Objects.requireNonNull(purchaseRepository);
         this.fundingCollectionPort = Objects.requireNonNull(fundingCollectionPort);
         this.outboxPort = Objects.requireNonNull(outboxPort);
         this.idempotencyPort = Objects.requireNonNull(idempotencyPort);
         this.mandatePort = Objects.requireNonNull(mandatePort);
+        this.collectionLedger = Objects.requireNonNull(collectionLedger);
+        this.transactionOps = Objects.requireNonNull(transactionOps);
         this.clock = Objects.requireNonNull(clock);
         this.objectMapper = defaultObjectMapper();
         if (configuredMaxInstalments < 2 || configuredMaxInstalments > MerchantBnplLimit.HARD_MAX_INSTALMENTS) {
@@ -126,6 +192,11 @@ public class MerchantBnplService {
         this.maxRetryAttempts = maxRetryAttempts;
     }
 
+    private static TransactionOperations txOperationsOf(PlatformTransactionManager txManager) {
+        return txManager != null ? new TransactionTemplate(txManager) : TransactionOperations.withoutTransaction();
+    }
+
+    @Transactional
     public BnplLimitView assignLimit(
             AssignBnplLimitCommand cmd,
             String idempotencyKey,
@@ -189,6 +260,7 @@ public class MerchantBnplService {
         return toLimitView(loadLimit(limitId));
     }
 
+    @Transactional
     public BnplPurchaseView createPurchase(
             CreateBnplPurchaseCommand cmd,
             String idempotencyKey,
@@ -258,6 +330,112 @@ public class MerchantBnplService {
         return view;
     }
 
+    @Transactional(readOnly = true)
+    public BnplPurchaseView getPurchase(String purchaseId) {
+        return toPurchaseView(loadPurchase(purchaseId));
+    }
+
+    @Transactional(readOnly = true)
+    public BnplPurchaseListView listPurchases(String customerRef, String limitId) {
+        Set<String> allowedLimitIds = null;
+        if (customerRef != null && !customerRef.isBlank()) {
+            String target = customerRef.trim();
+            allowedLimitIds = limitRepository.findAll().stream()
+                    .filter(l -> target.equals(l.getCustomerRef()))
+                    .map(l -> l.getLimitId().getValue())
+                    .collect(java.util.stream.Collectors.toSet());
+        }
+        String limitFilter = (limitId != null && !limitId.isBlank()) ? limitId.trim() : null;
+        final Set<String> customerLimitIds = allowedLimitIds;
+        List<BnplPurchaseView> items = purchaseRepository.findAll().stream()
+                .filter(p -> limitFilter == null || limitFilter.equals(p.getLimitId().getValue()))
+                .filter(p -> customerLimitIds == null || customerLimitIds.contains(p.getLimitId().getValue()))
+                .map(MerchantBnplService::toPurchaseView)
+                .toList();
+        return new BnplPurchaseListView(items);
+    }
+
+    @Transactional
+    public BnplPurchaseView updateFundingSource(
+            String purchaseId,
+            UpdateBnplFundingSourceCommand cmd,
+            String idempotencyKey,
+            String traceparent,
+            String mandateId) {
+        Objects.requireNonNull(cmd, "UpdateBnplFundingSourceCommand must not be null");
+        requireValidIdempotencyKey(idempotencyKey);
+        resolveTraceparent(traceparent);
+        String normalizedMandateId = normalizeMandateId(mandateId);
+        String requestHash = idempotencyPort.hashPayload(
+                serializeCanonical(new UpdateFundingSourceFingerprint("UPDATE_BNPL_FUNDING_SOURCE", normalizedMandateId, purchaseId, cmd)));
+        Optional<BnplPurchaseView> replay = idempotencyPort.findReplay(idempotencyKey, requestHash, BnplPurchaseView.class);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+
+        BnplPurchase purchase = loadPurchase(purchaseId);
+        mandatePort.verifyAllowed(normalizedMandateId, "UPDATE_BNPL_FUNDING_SOURCE", 0L);
+
+        Instant now = Instant.now(clock);
+        purchase.updateFundingSource(cmd.fundingRail(), cmd.fundingRef(), now);
+        purchaseRepository.save(purchase);
+        for (BnplInstalment inst : purchase.getSchedule()) {
+            if (inst.getStatus() == BnplInstalmentStatus.RETRY_PENDING) {
+                collectionLedger.resetRetryBackoff(
+                        purchase.getPurchaseId().getValue(),
+                        inst.getInstalmentNumber(),
+                        purchase.getFundingRail(),
+                        purchase.getFundingRef(),
+                        now);
+            }
+        }
+
+        BnplPurchaseView view = toPurchaseView(purchase);
+        idempotencyPort.save(idempotencyKey, requestHash, view);
+        return view;
+    }
+
+    public CollectionSweepView retryDunning(
+            String purchaseId,
+            String idempotencyKey,
+            String traceparent,
+            String mandateId) {
+        requireValidIdempotencyKey(idempotencyKey);
+        String resolvedTraceparent = resolveTraceparent(traceparent);
+        String normalizedMandateId = normalizeMandateId(mandateId);
+        String requestHash = idempotencyPort.hashPayload(
+                serializeCanonical(new RetryDunningFingerprint("RETRY_BNPL_DUNNING", normalizedMandateId, purchaseId)));
+        Optional<CollectionSweepView> replay = idempotencyPort.findReplay(idempotencyKey, requestHash, CollectionSweepView.class);
+        if (replay.isPresent()) {
+            return replay.get();
+        }
+
+        BnplPurchase purchase = loadPurchase(purchaseId);
+        mandatePort.verifyAllowed(normalizedMandateId, "RETRY_BNPL_DUNNING", 0L);
+        List<BnplInstalment> retryables = purchase.getSchedule().stream()
+                .filter(i -> i.getStatus() == BnplInstalmentStatus.RETRY_PENDING)
+                .toList();
+        if (retryables.isEmpty()) {
+            throw new DunningRetryConflictException("No RETRY_PENDING instalments in dunning for purchase " + purchaseId);
+        }
+
+        if (!collectionSweepInProgress.compareAndSet(false, true)) {
+            throw new ConcurrentCollectionException("BNPL due-instalment collection sweep is already in progress");
+        }
+        try {
+            Instant now = Instant.now(clock);
+            SweepAccumulator acc = new SweepAccumulator();
+            for (BnplInstalment instalment : retryables) {
+                collectInstalmentTwoPhase(purchase, instalment, now, acc);
+            }
+            return finalizeSweep(
+                    idempotencyKey, requestHash, resolvedTraceparent, normalizedMandateId,
+                    LocalDate.ofInstant(now, java.time.ZoneOffset.UTC), acc);
+        } finally {
+            collectionSweepInProgress.set(false);
+        }
+    }
+
     public CollectionSweepView collectDueInstalments(
             RunDueCollectionsCommand cmd,
             String idempotencyKey,
@@ -284,84 +462,211 @@ public class MerchantBnplService {
 
         try {
             Instant now = Instant.now(clock);
-            int evaluated = 0;
-            int collected = 0;
-            int failed = 0;
-            long collectedMinorUnits = 0L;
-            List<BnplDomainEvent> sweepEvents = new ArrayList<>();
-
+            SweepAccumulator acc = new SweepAccumulator();
             for (BnplPurchase purchase : purchaseRepository.findAll()) {
                 for (BnplInstalment instalment : purchase.getSchedule()) {
                     if (!instalment.isDueOnOrBefore(cmd.asOfDate(), now)) {
                         continue;
                     }
-                    String claimKey = purchase.getPurchaseId().getValue() + "#" + instalment.getInstalmentNumber();
-                    if (!inFlightInstalments.add(claimKey)) {
-                        continue;
-                    }
-                    evaluated++;
-                    try {
-                        MerchantBnplLimit limit = loadLimit(purchase.getLimitId().getValue());
-                        String colRef;
-                        try {
-                            colRef = fundingCollectionPort.collectInstalment(
-                                    purchase.getFundingRail(),
-                                    purchase.getFundingRef(),
-                                    purchase.getPurchaseId().getValue(),
-                                    instalment.getInstalmentNumber(),
-                                    instalment.getAmountMinorUnits(),
-                                    purchase.getCurrency());
-                        } catch (BnplFundingCollectionPort.FundingCollectionException ex) {
-                            failed++;
-                            sweepEvents.add(recordCollectionFailure(purchase, instalment, ex.reasonCode(), now));
-                            continue;
-                        } catch (RuntimeException ex) {
-                            log.warn("Unexpected collection error for purchaseId={} instalmentNumber={}",
-                                    purchase.getPurchaseId().getValue(), instalment.getInstalmentNumber(), ex);
-                            failed++;
-                            sweepEvents.add(recordCollectionFailure(purchase, instalment, "COLLECTION_ADAPTER_ERROR", now));
-                            continue;
-                        }
-
-                        instalment.markCollected(colRef, now);
-                        purchaseRepository.save(purchase);
-
-                        limit.releaseUtilized(instalment.getAmountMinorUnits());
-                        limitRepository.save(limit);
-
-                        collected++;
-                        collectedMinorUnits = Math.addExact(collectedMinorUnits, instalment.getAmountMinorUnits());
-
-                        sweepEvents.add(new BnplInstalmentCollectedEvent(
-                                UUID.randomUUID().toString(),
-                                now,
-                                purchase.getPurchaseId().getValue(),
-                                purchase.getLimitId().getValue(),
-                                instalment.getInstalmentNumber(),
-                                instalment.getAmountMinorUnits(),
-                                purchase.getCurrency(),
-                                purchase.getFundingRail(),
-                                colRef));
-                    } catch (RuntimeException ex) {
-                        log.warn("Failed post-collection accounting for purchaseId={} instalmentNumber={}",
-                                purchase.getPurchaseId().getValue(), instalment.getInstalmentNumber(), ex);
-                        failed++;
-                    } finally {
-                        inFlightInstalments.remove(claimKey);
-                    }
+                    collectInstalmentTwoPhase(purchase, instalment, now, acc);
                 }
             }
+            return finalizeSweep(
+                    idempotencyKey, requestHash, resolvedTraceparent, normalizedMandateId, cmd.asOfDate(), acc);
+        } finally {
+            collectionSweepInProgress.set(false);
+        }
+    }
 
-            List<BnplOutboxMessage> stagedEvents = toOutboxMessages(
-                    sweepEvents, resolvedTraceparent, normalizedMandateId);
+    private void collectInstalmentTwoPhase(
+            BnplPurchase snapshotPurchase,
+            BnplInstalment snapshotInstalment,
+            Instant now,
+            SweepAccumulator acc) {
+        String purchaseId = snapshotPurchase.getPurchaseId().getValue();
+        int instalmentNumber = snapshotInstalment.getInstalmentNumber();
+        String claimKey = purchaseId + "#" + instalmentNumber;
+        if (!inFlightInstalments.add(claimKey)) {
+            return;
+        }
+        try {
+            Boolean claimed = transactionOps.execute(status -> collectionLedger.tryClaimForCollection(
+                    purchaseId,
+                    instalmentNumber,
+                    snapshotPurchase.getFundingRail(),
+                    snapshotPurchase.getFundingRef(),
+                    snapshotInstalment.getAmountMinorUnits(),
+                    now.plus(COLLECTION_LEASE),
+                    now));
+            if (!Boolean.TRUE.equals(claimed)) {
+                return;
+            }
+            acc.evaluated++;
+            try {
+                String colRef = fundingCollectionPort.collectInstalment(
+                        snapshotPurchase.getFundingRail(),
+                        snapshotPurchase.getFundingRef(),
+                        purchaseId,
+                        instalmentNumber,
+                        snapshotInstalment.getAmountMinorUnits(),
+                        snapshotPurchase.getCurrency());
+                settleSuccessInTx(snapshotPurchase, instalmentNumber, colRef, now, acc);
+            } catch (BnplFundingCollectionPort.FundingCollectionException ex) {
+                settleFailureInTx(snapshotPurchase, instalmentNumber, ex.reasonCode(), now, acc);
+            } catch (RuntimeException ex) {
+                log.warn("Unexpected collection error for purchaseId={} instalmentNumber={}",
+                        purchaseId, instalmentNumber, ex);
+                settleFailureInTx(snapshotPurchase, instalmentNumber, "COLLECTION_ADAPTER_ERROR", now, acc);
+            }
+        } finally {
+            inFlightInstalments.remove(claimKey);
+        }
+    }
+
+    private void settleSuccessInTx(
+            BnplPurchase fallbackPurchase,
+            int instalmentNumber,
+            String colRef,
+            Instant now,
+            SweepAccumulator acc) {
+        BnplDomainEvent event = transactionOps.execute(status -> {
+            BnplPurchase purchase = purchaseRepository.findById(fallbackPurchase.getPurchaseId()).orElse(fallbackPurchase);
+            BnplInstalment instalment = findInstalment(purchase, instalmentNumber);
+            if (instalment.getStatus() == BnplInstalmentStatus.COLLECTED) {
+                return null;
+            }
+            MerchantBnplLimit limit = loadLimit(purchase.getLimitId().getValue());
+            instalment.markCollected(colRef, now);
+            collectionLedger.markCollected(purchase.getPurchaseId().getValue(), instalmentNumber, colRef, now);
+            purchaseRepository.save(purchase);
+            limit.releaseUtilized(instalment.getAmountMinorUnits());
+            limitRepository.save(limit);
+            return new BnplInstalmentCollectedEvent(
+                    UUID.randomUUID().toString(),
+                    now,
+                    purchase.getPurchaseId().getValue(),
+                    purchase.getLimitId().getValue(),
+                    instalment.getInstalmentNumber(),
+                    instalment.getAmountMinorUnits(),
+                    purchase.getCurrency(),
+                    purchase.getFundingRail(),
+                    colRef);
+        });
+        if (event != null) {
+            acc.collected++;
+            acc.collectedMinorUnits = Math.addExact(
+                    acc.collectedMinorUnits,
+                    ((BnplInstalmentCollectedEvent) event).amountMinorUnits());
+            acc.events.add(event);
+        }
+    }
+
+    private void settleFailureInTx(
+            BnplPurchase fallbackPurchase,
+            int instalmentNumber,
+            String reasonCode,
+            Instant now,
+            SweepAccumulator acc) {
+        BnplInstalmentFailedEvent event = transactionOps.execute(status -> {
+            BnplPurchase purchase = purchaseRepository.findById(fallbackPurchase.getPurchaseId()).orElse(fallbackPurchase);
+            BnplInstalment instalment = findInstalment(purchase, instalmentNumber);
+            BnplInstalmentFailedEvent failedEvent = recordCollectionFailure(purchase, instalment, reasonCode, now);
+            collectionLedger.markFailed(
+                    purchase.getPurchaseId().getValue(),
+                    instalmentNumber,
+                    reasonCode,
+                    instalment.getRetryAttempt(),
+                    instalment.getStatus(),
+                    instalment.getNextRetryAtUtc(),
+                    now);
+            return failedEvent;
+        });
+        acc.failed++;
+        if (event != null) {
+            acc.events.add(event);
+        }
+    }
+
+    private CollectionSweepView finalizeSweep(
+            String idempotencyKey,
+            String requestHash,
+            String traceparent,
+            String mandateId,
+            LocalDate asOfDate,
+            SweepAccumulator acc) {
+        return transactionOps.execute(status -> {
+            List<BnplOutboxMessage> stagedEvents = toOutboxMessages(acc.events, traceparent, mandateId);
             CollectionSweepView view = new CollectionSweepView(
-                    cmd.asOfDate(), evaluated, collected, failed, collectedMinorUnits);
+                    asOfDate, acc.evaluated, acc.collected, acc.failed, acc.collectedMinorUnits);
             idempotencyPort.save(idempotencyKey, requestHash, view);
             stagedEvents.forEach(outboxPort::enqueue);
             outboxPort.relayPending();
             return view;
-        } finally {
-            collectionSweepInProgress.set(false);
+        });
+    }
+
+    private static BnplInstalment findInstalment(BnplPurchase purchase, int instalmentNumber) {
+        return purchase.getSchedule().stream()
+                .filter(i -> i.getInstalmentNumber() == instalmentNumber)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException(
+                        "Instalment " + instalmentNumber + " not found on purchase " + purchase.getPurchaseId().getValue()));
+    }
+
+    private static final class SweepAccumulator {
+        int evaluated;
+        int collected;
+        int failed;
+        long collectedMinorUnits;
+        final List<BnplDomainEvent> events = new ArrayList<>();
+    }
+
+    private static final class FallbackCollectionLedger implements BnplCollectionLedgerPort {
+        private final Map<String, BnplInstalmentStatus> states = new ConcurrentHashMap<>();
+
+        @Override
+        public boolean tryClaimForCollection(
+                String purchaseId,
+                int instalmentNumber,
+                BnplFundingRail fundingRail,
+                String fundingRef,
+                long amountMinorUnits,
+                Instant leaseExpiresAt,
+                Instant now) {
+            String key = purchaseId + "#" + instalmentNumber;
+            BnplInstalmentStatus current = states.get(key);
+            if (current == BnplInstalmentStatus.COLLECTED || current == BnplInstalmentStatus.FAILED) {
+                return false;
+            }
+            states.put(key, BnplInstalmentStatus.SCHEDULED);
+            return true;
+        }
+
+        @Override
+        public void markCollected(String purchaseId, int instalmentNumber, String collectionRef, Instant now) {
+            states.put(purchaseId + "#" + instalmentNumber, BnplInstalmentStatus.COLLECTED);
+        }
+
+        @Override
+        public void markFailed(
+                String purchaseId,
+                int instalmentNumber,
+                String reasonCode,
+                int retryAttempt,
+                BnplInstalmentStatus nextStatus,
+                Instant nextRetryAtUtc,
+                Instant now) {
+            states.put(purchaseId + "#" + instalmentNumber, nextStatus);
+        }
+
+        @Override
+        public void resetRetryBackoff(
+                String purchaseId,
+                int instalmentNumber,
+                BnplFundingRail fundingRail,
+                String fundingRef,
+                Instant now) {
+            // Domain instalment holds in-memory nextRetryAtUtc already reset
         }
     }
 
@@ -385,6 +690,14 @@ public class MerchantBnplService {
                 reasonCode,
                 instalment.getRetryAttempt(),
                 nextRetry);
+    }
+
+    private BnplPurchase loadPurchase(String purchaseId) {
+        if (purchaseId == null || purchaseId.isBlank()) {
+            throw new IllegalArgumentException("purchaseId must not be blank");
+        }
+        return purchaseRepository.findById(BnplPurchaseId.of(purchaseId))
+                .orElseThrow(() -> new BnplPurchaseNotFoundException("BNPL purchase not found: " + purchaseId));
     }
 
     private MerchantBnplLimit loadLimit(String limitId) {
@@ -534,7 +847,10 @@ public class MerchantBnplService {
                         i.getDueDate(),
                         i.getAmountMinorUnits(),
                         i.getStatus(),
-                        i.getRetryAttempt()))
+                        i.getRetryAttempt(),
+                        i.getCollectionRef(),
+                        i.getLastFailureReason(),
+                        i.getNextRetryAtUtc()))
                 .toList();
         return new BnplPurchaseView(
                 purchase.getPurchaseId().getValue(),
@@ -545,6 +861,7 @@ public class MerchantBnplService {
                 purchase.getCurrency(),
                 purchase.getInstalmentsCount(),
                 purchase.getFundingRail(),
+                purchase.getFundingRef(),
                 scheduleViews,
                 purchase.getCreatedAt());
     }
@@ -573,6 +890,21 @@ public class MerchantBnplService {
             String operation,
             String mandateId,
             LocalDate asOfDate
+    ) {
+    }
+
+    private record UpdateFundingSourceFingerprint(
+            String operation,
+            String mandateId,
+            String purchaseId,
+            UpdateBnplFundingSourceCommand command
+    ) {
+    }
+
+    private record RetryDunningFingerprint(
+            String operation,
+            String mandateId,
+            String purchaseId
     ) {
     }
 

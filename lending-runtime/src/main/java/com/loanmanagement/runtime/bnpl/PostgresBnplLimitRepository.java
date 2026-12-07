@@ -79,4 +79,20 @@ public class PostgresBnplLimitRepository implements BnplLimitRepository {
                 limitId.getValue());
         return rows.stream().findFirst();
     }
+
+    @Override
+    public List<MerchantBnplLimit> findAll() {
+        return jdbcTemplate.query(
+                "SELECT * FROM lend_bnpl_limits ORDER BY assigned_at",
+                (rs, rowNum) -> MerchantBnplLimit.rehydrate(
+                        BnplLimitId.of(rs.getString("limit_id")),
+                        rs.getString("customer_ref"),
+                        rs.getString("merchant_id"),
+                        rs.getLong("approved_limit_minor"),
+                        rs.getLong("utilized_minor"),
+                        rs.getString("currency"),
+                        rs.getInt("max_instalments"),
+                        BnplLimitStatus.valueOf(rs.getString("status")),
+                        rs.getTimestamp("assigned_at").toInstant()));
+    }
 }

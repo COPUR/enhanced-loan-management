@@ -18,6 +18,12 @@ public class SimulatedInFamilyFundingAdapter implements BnplFundingCollectionPor
         }
     }
 
+    public void clearFundingRefDeclined(String fundingRef) {
+        if (fundingRef != null && !fundingRef.isBlank()) {
+            declinedFundingRefs.remove(fundingRef.trim());
+        }
+    }
+
     @Override
     public String collectInstalment(
             BnplFundingRail rail,
