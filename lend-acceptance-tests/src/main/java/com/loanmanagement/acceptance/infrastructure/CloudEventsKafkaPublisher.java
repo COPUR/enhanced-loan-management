@@ -47,7 +47,7 @@ public class CloudEventsKafkaPublisher implements LendEventPublisher {
             addHeader(record, "mandateid", mandateId.trim());
         }
         try {
-            kafkaTemplate.send(record).get(5, TimeUnit.SECONDS);
+            kafkaTemplate.send(record).get(15, TimeUnit.SECONDS);
             return eventId;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
