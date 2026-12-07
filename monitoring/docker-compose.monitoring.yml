@@ -138,6 +138,7 @@ services:
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
       - ELASTICSEARCH_USERNAME=elastic
+      - KIBANA_ENCRYPTION_KEY=${KIBANA_ENCRYPTION_KEY:?set KIBANA_ENCRYPTION_KEY (32+ chars) in your shell or .env}
       - ELASTICSEARCH_PASSWORD=banking_elastic_2024
     networks:
       - monitoring

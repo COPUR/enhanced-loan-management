@@ -3,12 +3,12 @@ server.host: "0.0.0.0"
 server.port: 5601
 
 elasticsearch.hosts: ["http://elasticsearch:9200"]
-elasticsearch.username: "kibana_system"
-elasticsearch.password: "kibana_password"
+elasticsearch.username: "${ELASTICSEARCH_USERNAME}"
+elasticsearch.password: "${ELASTICSEARCH_PASSWORD}"
 
 # Security settings
 xpack.security.enabled: true
-xpack.security.encryptionKey: "enterprise_loan_kibana_encryption_key_32_chars"
+xpack.security.encryptionKey: "${KIBANA_ENCRYPTION_KEY}"
 
 # Monitoring settings
 monitoring.ui.container.elasticsearch.enabled: true
