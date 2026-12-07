@@ -7,8 +7,11 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.kafka.ConfluentKafkaContainer;
 import org.testcontainers.utility.DockerImageName;
+
+import java.time.Duration;
 
 public final class TestcontainersStack {
 
@@ -27,19 +30,23 @@ public final class TestcontainersStack {
                     .withNetworkAliases("lend-postgres")
                     .withDatabaseName("lend_acceptance")
                     .withUsername("lend")
-                    .withPassword("lend_secret");
+                    .withPassword("lend_secret")
+                    .withStartupTimeoutSeconds(120);
 
     public static final ConfluentKafkaContainer KAFKA =
             new ConfluentKafkaContainer(DockerImageName.parse(KAFKA_IMAGE).asCompatibleSubstituteFor("confluentinc/cp-kafka"))
                     .withNetwork(LEND_NETWORK)
-                    .withNetworkAliases("lend-kafka");
+                    .withNetworkAliases("lend-kafka")
+                    .withStartupAttempts(3);
 
     @SuppressWarnings("resource")
     public static final GenericContainer<?> REDIS =
             new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE).asCompatibleSubstituteFor("redis"))
                     .withNetwork(LEND_NETWORK)
                     .withNetworkAliases("lend-redis")
-                    .withExposedPorts(6379);
+                    .withExposedPorts(6379)
+                    .waitingFor(Wait.forListeningPort().withStartupTimeout(Duration.ofSeconds(120)))
+                    .withStartupAttempts(3);
 
     public static final WireMockServer WIREMOCK =
             new WireMockServer(WireMockConfiguration.wireMockConfig().dynamicPort());

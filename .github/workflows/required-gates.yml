@@ -154,7 +154,7 @@ jobs:
             [ -z "$mod_dir" ] && continue
             gradle_path=":${mod_dir//\//:}"
             echo "Running check for changed subproject ${gradle_path}..."
-            ./gradlew --no-daemon "${gradle_path}:check"
+            ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx1024m -Xms256m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false "${gradle_path}:check"
 
             MOD_DIR="$mod_dir" python3 - <<'PY'
           import os, pathlib, sys, xml.etree.ElementTree as ET
@@ -379,6 +379,7 @@ jobs:
 
   regression:
     name: ci/regression
+    needs: [test]
     runs-on: [self-hosted, linux, copur-free]
     steps:
       - name: Checkout
@@ -447,6 +448,7 @@ jobs:
 
   cumulative-regression:
     name: ci/cumulative-regression
+    needs: [regression]
     runs-on: [self-hosted, linux, copur-free]
     steps:
       - name: Checkout
