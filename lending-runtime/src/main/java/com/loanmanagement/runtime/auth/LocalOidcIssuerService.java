@@ -34,11 +34,15 @@ import java.text.ParseException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @ConditionalOnProperty(name = "lend.runtime.auth-mode", havingValue = "local-issuer", matchIfMissing = true)
@@ -46,6 +50,7 @@ public class LocalOidcIssuerService {
 
     private static final String DEFAULT_SCOPES =
             "lend.dashboard.read lend.hitl.write lend.wallet.write lend.wallet.read lend.compliance.write lend.loan.write lend.loan.read lend.bnpl.write lend.bnpl.read lend.bnpl.collect lend.marketplace.read lend.marketplace.write";
+    private static final Set<String> ALLOWED_SCOPE_SET = Set.of(DEFAULT_SCOPES.split("\\s+"));
     private static final Duration DPOP_MAX_AGE = Duration.ofMinutes(5);
     private static final Duration CLOCK_SKEW = Duration.ofSeconds(60);
 
@@ -86,10 +91,20 @@ public class LocalOidcIssuerService {
             String secretInput,
             String dpopProof,
             String requestUri) {
+        return issueDpopBoundToken(username, secretInput, dpopProof, requestUri, null);
+    }
+
+    public TokenIssueResult issueDpopBoundToken(
+            String username,
+            String secretInput,
+            String dpopProof,
+            String requestUri,
+            String requestedScope) {
         if (!verifyOperatorCredentials(username, secretInput)) {
             throw new LocalAuthException("Invalid operator credentials");
         }
         String proofJkt = verifyDpopProofForTokenEndpoint(dpopProof, requestUri);
+        String resolvedScopes = resolveGrantedScopes(requestedScope);
 
         Instant now = clock.instant();
         long ttl = Math.max(60, properties.getTokenTtlSeconds());
@@ -103,7 +118,7 @@ public class LocalOidcIssuerService {
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(exp))
                 .jwtID(UUID.randomUUID().toString())
-                .claim("scope", DEFAULT_SCOPES)
+                .claim("scope", resolvedScopes)
                 .claim("tenant_id", AuthenticatedCaller.DEFAULT_TENANT)
                 .claim("cnf", Map.of("jkt", proofJkt))
                 .build();
@@ -116,10 +131,23 @@ public class LocalOidcIssuerService {
                             .build(),
                     claims);
             jwt.sign(new RSASSASigner(signingKey));
-            return new TokenIssueResult(jwt.serialize(), "DPoP", ttl, DEFAULT_SCOPES, subject);
+            return new TokenIssueResult(jwt.serialize(), "DPoP", ttl, resolvedScopes, subject);
         } catch (JOSEException ex) {
             throw new IllegalStateException("Failed to sign local access token", ex);
         }
+    }
+
+    private static String resolveGrantedScopes(String requestedScope) {
+        if (requestedScope == null || requestedScope.isBlank()) {
+            return DEFAULT_SCOPES;
+        }
+        Set<String> downScoped = Arrays.stream(requestedScope.trim().split("\\s+"))
+                .filter(s -> !s.isBlank())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (downScoped.isEmpty() || !ALLOWED_SCOPE_SET.containsAll(downScoped)) {
+            throw new LocalAuthException("Requested scope exceeds allowed operator privileges");
+        }
+        return String.join(" ", downScoped);
     }
 
     private boolean verifyOperatorCredentials(String username, String secretInput) {

@@ -5,7 +5,6 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.Network;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.kafka.ConfluentKafkaContainer;
@@ -14,8 +13,6 @@ import org.testcontainers.utility.DockerImageName;
 import java.time.Duration;
 
 public final class TestcontainersStack {
-
-    private static final Network LEND_NETWORK = Network.newNetwork();
 
     private static final String POSTGRES_IMAGE =
             "postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d";
@@ -26,8 +23,6 @@ public final class TestcontainersStack {
 
     public static final PostgreSQLContainer<?> POSTGRES =
             new PostgreSQLContainer<>(DockerImageName.parse(POSTGRES_IMAGE).asCompatibleSubstituteFor("postgres"))
-                    .withNetwork(LEND_NETWORK)
-                    .withNetworkAliases("lend-postgres")
                     .withDatabaseName("lend_acceptance")
                     .withUsername("lend")
                     .withPassword("lend_secret")
@@ -35,15 +30,11 @@ public final class TestcontainersStack {
 
     public static final ConfluentKafkaContainer KAFKA =
             new ConfluentKafkaContainer(DockerImageName.parse(KAFKA_IMAGE).asCompatibleSubstituteFor("confluentinc/cp-kafka"))
-                    .withNetwork(LEND_NETWORK)
-                    .withNetworkAliases("lend-kafka")
                     .withStartupAttempts(3);
 
     @SuppressWarnings("resource")
     public static final GenericContainer<?> REDIS =
             new GenericContainer<>(DockerImageName.parse(REDIS_IMAGE).asCompatibleSubstituteFor("redis"))
-                    .withNetwork(LEND_NETWORK)
-                    .withNetworkAliases("lend-redis")
                     .withExposedPorts(6379)
                     .waitingFor(Wait.forListeningPort().withStartupTimeout(Duration.ofSeconds(120)))
                     .withStartupAttempts(3);

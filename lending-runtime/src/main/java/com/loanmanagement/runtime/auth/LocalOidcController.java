@@ -56,7 +56,7 @@ public class LocalOidcController {
             HttpServletRequest request) {
         String tokenEndpointUrl = resolveBaseUrl(request) + "/oauth2/token";
         TokenIssueResult issued = issuerService.issueDpopBoundToken(
-                body.username(), body.password(), dpopProof, tokenEndpointUrl);
+                body.username(), body.password(), dpopProof, tokenEndpointUrl, body.scope());
         return new TokenResponse(
                 issued.accessToken(),
                 issued.tokenType(),
@@ -89,7 +89,7 @@ public class LocalOidcController {
         return defaultPort ? "%s://%s".formatted(scheme, host) : "%s://%s:%d".formatted(scheme, host, port);
     }
 
-    public record TokenRequest(String username, String password) {
+    public record TokenRequest(String username, String password, String scope) {
     }
 
     public record TokenResponse(
