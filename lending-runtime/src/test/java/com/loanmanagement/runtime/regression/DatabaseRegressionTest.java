@@ -121,16 +121,13 @@ class DatabaseRegressionTest {
         String loanId = "LN-DBREG-" + suffix;
 
         walletLoanService.setCustomerKyc(customer, true);
-        transactionTemplate.execute(new TransactionCallbackWithoutResult() {
-            @Override
-            protected void doInTransactionWithoutResult(TransactionStatus status) {
-                walletLoanService.openWallet(
-                        new OpenWalletRequest(walletId, customer, "TRY"),
-                        "idem-dbreg-rb-" + suffix,
-                        LendRegressionContainers.TRACEPARENT,
-                        "tenant-default");
-                status.setRollbackOnly();
-            }
+        transactionTemplate.executeWithoutResult(status -> {
+            walletLoanService.openWallet(
+                    new OpenWalletRequest(walletId, customer, "TRY"),
+                    "idem-dbreg-rb-" + suffix,
+                    LendRegressionContainers.TRACEPARENT,
+                    "tenant-default");
+            status.setRollbackOnly();
         });
         Integer afterRollback = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM lend_wallets WHERE wallet_id = ?", Integer.class, walletId);

@@ -40,10 +40,9 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -107,8 +106,7 @@ class BnplControllerSecurityAndAdaptersTest {
     @SpringBootConfiguration
     @EnableAutoConfiguration(exclude = {
             DataSourceAutoConfiguration.class,
-            HibernateJpaAutoConfiguration.class,
-            KafkaAutoConfiguration.class
+            HibernateJpaAutoConfiguration.class
     })
     @Import({BnplController.class, BnplProblemAdvice.class, BnplSecurityConfig.class})
     static class TestApp {
@@ -541,7 +539,7 @@ class BnplControllerSecurityAndAdaptersTest {
 
         // 16. Fail-closed when verification JWKSource is null
         Fapi2DpopAuthenticationFilter nullKeyFilter = new Fapi2DpopAuthenticationFilter(
-                MAPPER, null, ISSUER, AUDIENCE, FIXED_CLOCK);
+                new tools.jackson.databind.ObjectMapper(), null, ISSUER, AUDIENCE, FIXED_CLOCK);
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/bnpl/limits/BNPL-X");
         req.setScheme("http");
         req.setServerName("localhost");
@@ -667,7 +665,7 @@ class BnplControllerSecurityAndAdaptersTest {
                         .content("""
                                 {"limitId":"%s","orderId":"ORD-13","amountMinorUnits":120000,"currency":"TRY","instalmentsCount":13,"fundingRail":"SAVED_CARD","fundingRef":"card-1","purchaseDate":"2026-12-05"}
                                 """.formatted(limId)))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("BNPL_RULE_VIOLATION"));
     }

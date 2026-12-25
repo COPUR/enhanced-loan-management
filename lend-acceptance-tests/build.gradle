@@ -2,36 +2,20 @@ apply plugin: 'jacoco'
 
 description = 'Core Banking LEND - MVP Cucumber Acceptance Suite with Testcontainers (ELMS-47)'
 
-configurations.configureEach {
-    resolutionStrategy.force(
-            'io.cucumber:query:12.2.0',
-            'io.cucumber:messages:24.1.0',
-            'io.cucumber:gherkin:28.0.0',
-            'io.cucumber:ci-environment:10.0.1',
-            'io.cucumber:cucumber-expressions:17.1.0',
-            'io.cucumber:tag-expressions:6.1.0',
-            'io.cucumber:html-formatter:21.7.0',
-            'io.cucumber:junit-xml-formatter:0.5.0',
-            'io.cucumber:testng-xml-formatter:0.2.0',
-            'io.cucumber:datatable:7.20.1',
-            'io.cucumber:docstring:7.20.1'
-    )
-}
-
 dependencies {
     implementation project(':loan-marketplace')
     implementation project(':merchant-bnpl')
 
-    testImplementation 'io.cucumber:cucumber-java:7.20.1'
-    testImplementation 'io.cucumber:cucumber-spring:7.20.1'
-    testImplementation 'io.cucumber:cucumber-junit-platform-engine:7.20.1'
-    testImplementation 'io.cucumber:query:12.2.0'
-    testImplementation 'org.junit.platform:junit-platform-suite:1.11.4'
+    testImplementation platform('io.cucumber:cucumber-bom:8.1.0')
+    testImplementation 'io.cucumber:cucumber-java'
+    testImplementation 'io.cucumber:cucumber-spring'
+    testImplementation 'io.cucumber:cucumber-junit-platform-engine'
+    testImplementation 'org.junit.platform:junit-platform-suite'
 
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
-    testImplementation 'org.testcontainers:junit-jupiter:1.20.5'
-    testImplementation 'org.testcontainers:postgresql:1.20.5'
-    testImplementation 'org.testcontainers:kafka:1.20.5'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter:2.0.5'
+    testImplementation 'org.testcontainers:testcontainers-postgresql:2.0.5'
+    testImplementation 'org.testcontainers:testcontainers-kafka:2.0.5'
     testImplementation 'org.wiremock:wiremock-standalone:3.9.1'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.4.1'
 }
@@ -80,7 +64,7 @@ test {
 }
 
 jacoco {
-    toolVersion = '0.8.12'
+    toolVersion = '0.8.14'
 }
 
 jacocoTestReport {

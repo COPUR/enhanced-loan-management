@@ -44,7 +44,7 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -232,7 +232,7 @@ class LoanMarketplaceControllerAndAdaptersTest {
                         .content("""
                                 {"humanApproved":true,"approverRef":"USR-C"}
                                 """))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("WALLET_CREDIT_FAILED_COMPENSATED"))
                 .andReturn();
@@ -248,7 +248,7 @@ class LoanMarketplaceControllerAndAdaptersTest {
                         .content("""
                                 {"humanApproved":true,"approverRef":"USR-C"}
                                 """))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("WALLET_CREDIT_FAILED_COMPENSATED"))
                 .andReturn();
         assertThat(MAPPER.readTree(replayComp.getResponse().getContentAsString()).get("compensationRef"))
@@ -265,7 +265,7 @@ class LoanMarketplaceControllerAndAdaptersTest {
                         .content("""
                                 {"humanApproved":true,"approverRef":"USR-C"}
                                 """))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("WALLET_CREDIT_FAILED_COMPENSATED"))
                 .andReturn();
         assertThat(MAPPER.readTree(newKeyComp.getResponse().getContentAsString()).get("compensationRef"))

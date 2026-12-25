@@ -5,7 +5,7 @@
 # ============================================================================
 # Stage 1: Build Environment
 # ============================================================================
-FROM gradle:8.11.1-jdk21-alpine AS builder
+FROM eclipse-temurin:25.0.5.1_2-jdk-alpine-3.24@sha256:88488a2809b32145968f888b295e0b3a4f7883924075f18e6b43284f0e1c9d31 AS builder
 
 # Metadata for enterprise tracking and compliance
 LABEL maintainer="Enterprise Banking Team <team@banking.com>"
@@ -39,7 +39,7 @@ RUN gradle clean bootJar buildInfo --no-daemon -x test \
 RUN java -Djarmode=layertools -jar app.jar extract
 
 # Runtime stage - Minimal JRE for production
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.24@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS runtime
 
 # Install security updates and required packages for banking compliance
 RUN apk update \
@@ -231,7 +231,7 @@ CMD ["/app/wait-for-services.sh", "&&", "./gradlew", "fullTestSuite", "--no-daem
 # ============================================================================
 # Stage 5: Kubernetes-Ready Production (final optimized stage)
 # ============================================================================
-FROM eclipse-temurin:21-jre-alpine AS kubernetes
+FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.24@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS kubernetes
 
 # Install Kubernetes-specific tools and dependencies
 RUN apk update && apk add --no-cache \

@@ -11,7 +11,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -38,6 +38,7 @@ import java.util.UUID;
  * Shared singleton Testcontainers stack (PostgreSQL 17, Redis 8.6, Kafka) and FAPI 2.0 ES256 DPoP
  * request helper for {@code lending-runtime} regression suites restored under ELMS-42.
  */
+@SuppressWarnings("removal")
 final class LendRegressionContainers {
 
     static final String OPERATOR_USER = "lend-operator";
