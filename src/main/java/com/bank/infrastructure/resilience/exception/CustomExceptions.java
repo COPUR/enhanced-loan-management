@@ -5,6 +5,10 @@ import lombok.Getter;
 import java.math.BigDecimal;
 import java.time.Instant;
 
+public final class CustomExceptions {
+    private CustomExceptions() {}
+}
+
 /**
  * Custom exceptions for the banking system with rich context information
  */
@@ -12,7 +16,7 @@ import java.time.Instant;
 // Business Logic Exceptions
 
 @Getter
-public class CustomerNotFoundException extends RuntimeException {
+class CustomerNotFoundException extends RuntimeException {
     private final String customerId;
     
     public CustomerNotFoundException(String customerId) {
@@ -22,7 +26,7 @@ public class CustomerNotFoundException extends RuntimeException {
 }
 
 @Getter
-public class InsufficientFundsException extends RuntimeException {
+class InsufficientFundsException extends RuntimeException {
     private final String accountId;
     private final BigDecimal requiredAmount;
     private final BigDecimal availableAmount;
@@ -37,7 +41,7 @@ public class InsufficientFundsException extends RuntimeException {
 }
 
 @Getter
-public class FraudDetectedException extends RuntimeException {
+class FraudDetectedException extends RuntimeException {
     private final String transactionId;
     private final double riskScore;
     private final String reason;
@@ -52,7 +56,7 @@ public class FraudDetectedException extends RuntimeException {
 }
 
 @Getter
-public class LoanNotEligibleException extends RuntimeException {
+class LoanNotEligibleException extends RuntimeException {
     private final String customerId;
     private final String reason;
     private final double creditScore;
@@ -69,7 +73,7 @@ public class LoanNotEligibleException extends RuntimeException {
 // External Service Exceptions
 
 @Getter
-public class ExternalServiceException extends RuntimeException {
+class ExternalServiceException extends RuntimeException {
     private final String serviceName;
     private final int statusCode;
     private final String errorCode;
@@ -98,7 +102,7 @@ public class ExternalServiceException extends RuntimeException {
 }
 
 @Getter
-public class CircuitBreakerOpenException extends RuntimeException {
+class CircuitBreakerOpenException extends RuntimeException {
     private final String serviceName;
     private final Instant estimatedRecoveryTime;
     private final boolean fallbackAvailable;
@@ -118,7 +122,7 @@ public class CircuitBreakerOpenException extends RuntimeException {
 // Rate Limiting Exception
 
 @Getter
-public class RateLimitExceededException extends RuntimeException {
+class RateLimitExceededException extends RuntimeException {
     private final String clientId;
     private final int limit;
     private final int windowMs;
@@ -139,7 +143,7 @@ public class RateLimitExceededException extends RuntimeException {
 // Database Exceptions
 
 @Getter
-public class OptimisticLockException extends RuntimeException {
+class OptimisticLockException extends RuntimeException {
     private final String entityType;
     private final String entityId;
     private final int expectedVersion;
@@ -157,7 +161,7 @@ public class OptimisticLockException extends RuntimeException {
 }
 
 @Getter
-public class DatabaseException extends RuntimeException {
+class DatabaseException extends RuntimeException {
     private final String operation;
     private final String table;
     private final boolean isRetryable;
@@ -173,7 +177,7 @@ public class DatabaseException extends RuntimeException {
 // Network Exception
 
 @Getter
-public class NetworkException extends RuntimeException {
+class NetworkException extends RuntimeException {
     private final String host;
     private final int port;
     private final long latencyMs;
@@ -189,13 +193,13 @@ public class NetworkException extends RuntimeException {
 
 // Validation Exceptions
 
-public class BusinessValidationException extends RuntimeException {
+class BusinessValidationException extends RuntimeException {
     public BusinessValidationException(String message) {
         super(message);
     }
 }
 
-public class ClientException extends RuntimeException {
+class ClientException extends RuntimeException {
     public ClientException(String message) {
         super(message);
     }
@@ -203,13 +207,13 @@ public class ClientException extends RuntimeException {
 
 // Authentication/Authorization
 
-public class AuthenticationException extends RuntimeException {
+class AuthenticationException extends RuntimeException {
     public AuthenticationException(String message) {
         super(message);
     }
 }
 
-public class AuthorizationException extends RuntimeException {
+class AuthorizationException extends RuntimeException {
     private final String requiredPermission;
     
     public AuthorizationException(String message, String requiredPermission) {
@@ -225,7 +229,7 @@ public class AuthorizationException extends RuntimeException {
 // Service Availability
 
 @Getter
-public class ServiceUnavailableException extends RuntimeException {
+class ServiceUnavailableException extends RuntimeException {
     private final String serviceName;
     private final String fallbackMessage;
     
@@ -247,13 +251,13 @@ public class ServiceUnavailableException extends RuntimeException {
 
 // Retryable/Non-retryable markers
 
-public class RetryableException extends RuntimeException {
+class RetryableException extends RuntimeException {
     public RetryableException(String message, Throwable cause) {
         super(message, cause);
     }
 }
 
-public class NonRetryableException extends RuntimeException {
+class NonRetryableException extends RuntimeException {
     public NonRetryableException(String message, Throwable cause) {
         super(message, cause);
     }
