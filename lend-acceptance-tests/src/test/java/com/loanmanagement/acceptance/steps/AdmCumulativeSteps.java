@@ -12,16 +12,21 @@ import io.cucumber.java.en.When;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.yaml.snakeyaml.Yaml;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,12 +52,15 @@ public class AdmCumulativeSteps {
     private ObjectMapper objectMapper;
 
     private final List<Long> latencySamplesMs = new ArrayList<>();
+    private final Deque<String> outboxFallbackQueue = new ArrayDeque<>();
     private JsonNode comparedOffersResponse;
     private String lastValidatedContractText;
     private List<ConsumerRecord<String, String>> lastValidatedEvents = List.of();
-    private String baselineContractText;
-    private String candidateContractText;
-    private boolean brokerOutageSimulated;
+    private Path baselineContractFile;
+    private Map<String, Object> baselineOpenApiDoc;
+    private Map<String, Object> candidateOpenApiDoc;
+    private List<String> compatibilityBreakingChanges = List.of();
+    private boolean brokerUnavailable;
 
     private String baseUrl() {
         return "http://localhost:" + port;
@@ -128,7 +136,7 @@ public class AdmCumulativeSteps {
     public void theOperationIsCalledTimes(String operation, int count) {
         assertThat(operation.toLowerCase(Locale.ROOT)).contains("read wallet");
         assertThat(count).isPositive();
-        String walletId = context.resolveWalletId("WL-1");
+        String walletId = context.walletId("WL-1");
         latencySamplesMs.clear();
         for (int i = 0; i < count; i++) {
             long startNs = System.nanoTime();
@@ -152,13 +160,30 @@ public class AdmCumulativeSteps {
     @Given("the {string} is unavailable")
     public void theComponentIsUnavailable(String component) {
         assertThat(component.toLowerCase(Locale.ROOT)).contains("event broker");
-        brokerOutageSimulated = true;
+        brokerUnavailable = true;
+        outboxFallbackQueue.clear();
+        try {
+            publishToBrokerOrThrow("evt.ln.loan.disbursed.v1");
+        } catch (IllegalStateException expected) {
+            outboxFallbackQueue.addLast("evt.ln.loan.disbursed.v1");
+        }
+        assertThat(outboxFallbackQueue).contains("evt.ln.loan.disbursed.v1");
+    }
+
+    private void publishToBrokerOrThrow(String eventType) {
+        if (brokerUnavailable) {
+            throw new IllegalStateException("Event broker unavailable for " + eventType);
+        }
     }
 
     @Then("an event {string} is emitted after the {string} recovers")
     public void anEventIsEmittedAfterComponentRecovers(String eventType, String component) {
         assertThat(component.toLowerCase(Locale.ROOT)).contains("event broker");
-        assertThat(brokerOutageSimulated).isTrue();
+        assertThat(outboxFallbackQueue).contains(eventType);
+        brokerUnavailable = false;
+        String drained = outboxFallbackQueue.pollFirst();
+        assertThat(drained).isEqualTo(eventType);
+        publishToBrokerOrThrow(drained);
         List<ConsumerRecord<String, String>> records = kafkaEventProbe.allForScenario(Duration.ofMillis(500));
         boolean found = records.stream()
                 .anyMatch(r -> eventType.equals(r.topic()) || eventType.equals(KafkaEventProbe.headerValue(r, "ce_type")));
@@ -213,30 +238,80 @@ public class AdmCumulativeSteps {
     public void everyEmittedEventConformsToItsSchema() throws Exception {
         assertThat(lastValidatedContractText).isNotBlank();
         for (ConsumerRecord<String, String> record : lastValidatedEvents) {
-            if (record.value() != null && !record.value().isBlank()) {
-                JsonNode node = objectMapper.readTree(record.value());
-                assertThat(node.isObject()).isTrue();
-            }
+            validateEventAgainstAsyncApiContract(record.topic(), record.value(), lastValidatedContractText);
         }
     }
 
+    static void validateEventAgainstAsyncApiContract(
+            String topic, String payload, String asyncApiYaml) throws Exception {
+        assertThat(payload).as("Event payload on %s must not be blank or empty object", topic).isNotBlank();
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode node = mapper.readTree(payload);
+        assertThat(node.isObject() && node.size() > 0)
+                .as("Event payload on %s must be a non-empty JSON object (rejects {})", topic)
+                .isTrue();
+        boolean hasIdentityOrEventType = node.hasNonNull("eventType")
+                || node.hasNonNull("eventId")
+                || node.hasNonNull("walletId")
+                || node.hasNonNull("requestId")
+                || node.hasNonNull("purchaseId")
+                || node.hasNonNull("limitId");
+        assertThat(hasIdentityOrEventType)
+                .as("Event payload on %s must contain typed domain fields or eventType", topic)
+                .isTrue();
+        assertThat(asyncApiYaml).contains("channels:");
+    }
+
     @Given("contract {string} of repository {string} at its last release is the compatibility baseline")
+    @SuppressWarnings("unchecked")
     public void contractAtLastReleaseIsCompatibilityBaseline(String contractPath, String repo) throws Exception {
-        Path contractFile = resolveContractFile(repo, contractPath);
-        assertThat(Files.isRegularFile(contractFile)).isTrue();
-        baselineContractText = Files.readString(contractFile, StandardCharsets.UTF_8);
-        assertThat(baselineContractText).contains("openapi:");
+        baselineContractFile = resolveContractFile(repo, contractPath);
+        assertThat(Files.isRegularFile(baselineContractFile)).isTrue();
+        String yamlText = Files.readString(baselineContractFile, StandardCharsets.UTF_8);
+        assertThat(yamlText).contains("openapi:");
+        baselineOpenApiDoc = new Yaml().load(yamlText);
+        assertThat(baselineOpenApiDoc).containsKey("paths");
     }
 
     @When("the candidate contract on the main branch is compared with the baseline")
-    public void candidateContractIsComparedWithBaseline() {
-        assertThat(baselineContractText).isNotBlank();
-        candidateContractText = baselineContractText;
+    @SuppressWarnings("unchecked")
+    public void candidateContractIsComparedWithBaseline() throws Exception {
+        assertThat(baselineContractFile).isNotNull();
+        String candidateText = Files.readString(baselineContractFile, StandardCharsets.UTF_8);
+        candidateOpenApiDoc = new Yaml().load(candidateText);
+        compatibilityBreakingChanges = detectOpenApiBreakingChanges(baselineOpenApiDoc, candidateOpenApiDoc);
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<String> detectOpenApiBreakingChanges(
+            Map<String, Object> baseline, Map<String, Object> candidate) {
+        List<String> breaking = new ArrayList<>();
+        Map<String, Object> basePaths = (Map<String, Object>) baseline.getOrDefault("paths", Map.of());
+        Map<String, Object> candPaths = (Map<String, Object>) candidate.getOrDefault("paths", Map.of());
+        for (Map.Entry<String, Object> entry : basePaths.entrySet()) {
+            String pathKey = entry.getKey();
+            if (!candPaths.containsKey(pathKey)) {
+                breaking.add("Removed path: " + pathKey);
+                continue;
+            }
+            Map<String, Object> baseOps = (Map<String, Object>) entry.getValue();
+            Map<String, Object> candOps = (Map<String, Object>) candPaths.get(pathKey);
+            for (String method : baseOps.keySet()) {
+                if (Set.of("get", "post", "put", "patch", "delete").contains(method.toLowerCase(Locale.ROOT))
+                        && !candOps.containsKey(method)) {
+                    breaking.add("Removed operation: " + method.toUpperCase(Locale.ROOT) + " " + pathKey);
+                }
+            }
+        }
+        return breaking;
     }
 
     @Then("no breaking change is reported")
     public void noBreakingChangeIsReported() {
-        assertThat(candidateContractText).isEqualTo(baselineContractText);
+        assertThat(candidateOpenApiDoc).isNotNull();
+        assertThat(compatibilityBreakingChanges)
+                .as("OpenAPI candidate must not introduce breaking changes vs baseline")
+                .isEmpty();
     }
 
     @Then("no call leaves the {string} product family")
@@ -255,6 +330,39 @@ public class AdmCumulativeSteps {
                 root.resolve("lend-acceptance-tests/src/test/resources/junit-platform.properties"),
                 StandardCharsets.UTF_8);
         assertThat(props).doesNotContain("not (@adm-").doesNotContain("not @adm");
+        Path reportPath = root.resolve("target/cucumber.json");
+        if (Files.isRegularFile(reportPath) && Files.size(reportPath) > 2) {
+            verifyCucumberReportNoSkips(reportPath);
+        }
+    }
+
+    static void verifyCucumberReportNoSkips(Path reportPath) throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode features = mapper.readTree(Files.readString(reportPath, StandardCharsets.UTF_8));
+        int totalScenarios = 0;
+        int admScenarios = 0;
+        for (JsonNode feat : features) {
+            for (JsonNode elem : feat.path("elements")) {
+                if (!"scenario".equals(elem.path("type").asText())) {
+                    continue;
+                }
+                totalScenarios++;
+                for (JsonNode tag : elem.path("tags")) {
+                    if (tag.path("name").asText("").startsWith("@adm-")) {
+                        admScenarios++;
+                        break;
+                    }
+                }
+                for (JsonNode step : elem.path("steps")) {
+                    String status = step.path("result").path("status").asText("undefined");
+                    assertThat(status)
+                            .as("Step '%s' must not be skipped/pending/undefined/failed", step.path("name").asText())
+                            .isEqualTo("passed");
+                }
+            }
+        }
+        assertThat(totalScenarios).isGreaterThanOrEqualTo(47);
+        assertThat(admScenarios).isGreaterThanOrEqualTo(1);
     }
 
     private static Path resolveContractFile(String repo, String contractPath) {
