@@ -19,8 +19,9 @@ spring:
       connection-timeout: 30000
   
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: validate
     show-sql: false
     properties:
       hibernate:

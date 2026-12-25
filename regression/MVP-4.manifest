@@ -85,3 +85,7 @@ lend-acceptance-tests:jacocoTestCoverageVerification | LINE 86.81% (579/667 >= 8
 [elms-119-java25-boot421-modernization]
 ELMS-119-LOCKED-TEST | src/test/java/com/loanmanagement/governance/Elms119DepUpgradesLockedTest.java (chmod 444, sha256 75435e84d56335acec4e38b99e71f9fd48e4d2551853245fac9af51ea149d2bd) | LOCKED
 ELMS-119-BUNDLE-COVERAGE | 5/5 testable modules >= 85% (min 86.81%, bundle 88.53% 4847/5475) | PASS
+
+[elms-130-gp-blocker-fixes]
+ELMS-130-LOCKED-TEST | src/test/java/com/loanmanagement/governance/Elms130GpBlockerFixesLockedTest.java (chmod 444, sha256 0802f5cd56b30eb123399da1364f3c39baf6a0abfc58a40f02b86ccc7df40b46) | PASS
+ELMS-130-FEATURE | docs/features/lend/adm/22_enhanced_loan_gp_blocker_fixes.feature | PASS
