@@ -49,6 +49,8 @@ LN-J4-BNPL-S5 | 07_ln_j4_bnpl_collect.feature :: A declined card puts the instal
 LN-J4-BNPL-S6 | 07_ln_j4_bnpl_collect.feature :: A dunning retry with a valid card collects the instalment once (@mvp4 @LN-J4-BNPL @p1 @regression @mvp-v0.4) | PASS
 ELMS-182-S1 | loan_disbursement_idempotency_guard_followup_3.feature :: The service provides auditable state transitions for Loan disbursement idempotency guard and ledger reconciliation (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
 ELMS-182-S2 | loan_disbursement_idempotency_guard_followup_3.feature :: Duplicate disbursement request with same idempotency key returns original receipt without double payout (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
+ELMS-185-S1 | loan_repayment_schedule_reconciliation_guard_followup_4.feature :: The service provides auditable state transitions for Loan repayment schedule reconciliation and principal-interest balance check (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
+ELMS-185-S2 | loan_repayment_schedule_reconciliation_guard_followup_4.feature :: Overpayment or negative balance drift triggers fail-closed reconciliation rejection without mutating ledger (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
 ADM-G-OAPI-1 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - wallet-ledger-v1.yaml (@adm-g @mvp-v0.1) | PASS
 ADM-G-OAPI-2 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - loan-marketplace-v1.yaml (@adm-g @mvp-v0.1) | PASS
 ADM-G-OAPI-3 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - credit-compliance-underwriting-v1.yaml (@adm-g @mvp-v0.1) | PASS
@@ -86,9 +88,11 @@ lending-runtime:DatabaseRegressionTest | 5/5 tests (Testcontainers PostgreSQL 17
 lending-runtime:LendTenantRlsSessionContextTest | 2/2 tests (parameterized set_config & REQUIRES_NEW compliance audit) | PASS
 lending-runtime:LoanDisbursementAuditTrailLockedTest | 6/6 tests (ELMS-182 locked sha256 7961c221, 0444 byte-identical) | PASS
 lending-runtime:LoanDisbursementAuditPostgresRlsAndEdgeTest | 2/2 tests (Testcontainers PostgreSQL 17 FORCE RLS, append-only trigger & edge guards) | PASS
-lending-runtime:jacocoTestCoverageVerification | LINE 91.14% (1738/1907 >= 85%; disbursement.audit 98.74% 313/317, zero exclusions) | PASS
+lending-runtime:LoanRepaymentReconciliationAuditTrailLockedTest | 6/6 tests (ELMS-185 locked sha256 d3a3b1ab, 0444 byte-identical) | PASS
+lending-runtime:LoanRepaymentReconciliationAuditPostgresRlsAndEdgeTest | 2/2 tests (Testcontainers PostgreSQL 17 FORCE RLS, principal conservation CHECK, append-only trigger & edge guards) | PASS
+lending-runtime:jacocoTestCoverageVerification | LINE 92.63% (2238/2416 >= 85%; repayment.audit 98.23% 500/509; disbursement.audit 98.74% 313/317, zero exclusions) | PASS
 lend-acceptance-tests:LendAcceptanceUnitAndArchTest | 3/3 tests | PASS
-lend-acceptance-tests:LendAcceptanceSuiteTest | 35/35 active Cucumber scenarios (incl. ELMS-182 disbursement audit trail) | PASS
+lend-acceptance-tests:LendAcceptanceSuiteTest | 37/37 active Cucumber scenarios (incl. ELMS-182 disbursement & ELMS-185 repayment reconciliation audit trails) | PASS
 lend-acceptance-tests:jacocoTestCoverageVerification | LINE 87.71% (564/643 >= 85%, zero exclusions) | PASS
 
 [elms-132-golden-principles-additions]
