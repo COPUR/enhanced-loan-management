@@ -1,5 +1,5 @@
 # Card: ELMS-145 | FeatureSetId: LEND-FS-01 | FeatureId: LEND-F08 | ChoreographyRef: docs/architecture/README.md
-@lend @UC-LN-01
+@lend @mvp @mvp4 @UC-LN-01
 Feature: Loan repayment schedule reconciliation and principal-interest balance check
   As the owner operating the LEND delivery stream
   I want Loan repayment schedule reconciliation and principal-interest balance check
