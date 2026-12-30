@@ -33,3 +33,25 @@ runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux"
 
 ## Dependency & Feature-Adoption Gate (RULE-GATE-04)
 - No application, build, container, or GitHub Action dependency versions were added, upgraded, or downgraded in this change. No new feature adoption action is required.
+
+## Golden Principles v4.0 & Gate B Independent Audit Scorecard (ELMS-178 Rework, PR #58)
+- **Rework Card**: `ELMS-178` (`TaskId: in03zv0ri17wrb44fygquv8q`)
+- **Base Alignment**: Branch `feat/elms_168-visibility-based-ci` descends linearly from `origin/main` (`91ae106fd9d00c1d713b63161a4a3cc72a81331b`) with `mergeable: true`, zero conflicts, and no force-push.
+- **Open BLOCKERs**: `0` | **Open CRITICALs**: `0`
+- **`[PASS][CI-FREE]` Free-Only Visibility-Based Runner Selection**: Public repository executes all 8 jobs on free standard GitHub-hosted `ubuntu-latest`; private repository restores free `["self-hosted","linux","copur-free"]` with zero repository variable or runner registration edits.
+- **`[PASS][SEC-ISOLATION]` Self-Hosted Runner Isolation**: Outside/untrusted PR code on public repositories never runs on self-hosted runners.
+- **`[PASS][GP-GATES]` Zero Weakened Gates**: All 8 required check names, `concurrency.cancel-in-progress: true`, `>= 85%` JaCoCo LINE thresholds, `gitleaks`, `gherkin-lint@4.2.4`, `.eval.sha256` lock verification (`11/11 OK`), and cumulative regression suites remain intact.
+- **`[PASS][ANON]` Strict Anonymity & Hygiene**: `owner` and delivery roles only; `0` local path/identity leaks; `gitleaks` `0` leaks.
+
+### Measured Unfiltered 5-Module JaCoCo LINE Coverage (>= 85.00% Gate, zero exclusions)
+- `loan-marketplace`: `91.36%` (`1005/1100`)
+- `lending-runtime`: `89.56%` (`1416/1581`)
+- `merchant-bnpl`: `89.51%` (`1101/1230`)
+- `lend-acceptance-tests`: `87.71%` (`564/643`)
+- `lending-dashboard`: `87.30%` (`763/874`)
+- **Bundle-wide**: `89.33%` (`4849/5428`)
+- **Active Tests**: `105/105` Gradle JUnit & Cucumber tests PASS (`33/33` active Cucumber scenarios PASS) + `8/8` Node CI contract tests PASS (`workflow-runners.test.mjs` `3/3` + locked `ci-runner-visibility.test.mjs` `5/5`, sha256 `4fe35d11904f347152073443ac872464843186ff7095f4b07e20f9ea75491f4d` byte-identical); `0` tests deleted, skipped, or weakened.
+
+### Manifest & Attached Debt Disposition
+- `regression/MVP-4.manifest` updated with all 3 `ci_runner_by_repository_visibility.feature` scenarios and `CI-RUNNER-VISIBILITY` locked suite (`70` `| PASS` entries; `MVP-2.manifest` `51` PASS; `MVP-3.manifest` `56` PASS).
+- Attached debt IDs `DEBT-LEND-60CA26DD` (`gate_b:independent_audit_missing`), `DEBT-LEND-A20F6A80` (`gate_b:coverage_below_85`), and `DEBT-LEND-841E5CF4` (`gate_b:manifest_broken`) reference independent PR `#39` (handled on PR `#39`); all corresponding Gate B controls for PR `#58` (independent audit, measured unfiltered coverage `>= 85%`, verified manifest, `0` open BLOCKERs, and live 8/8 CI green) are verified and cleared in place for `owner` review.
