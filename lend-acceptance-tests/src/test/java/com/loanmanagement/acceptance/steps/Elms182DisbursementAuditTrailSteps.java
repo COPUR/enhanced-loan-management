@@ -40,6 +40,8 @@ public class Elms182DisbursementAuditTrailSteps {
             new Elms186DisbursementValidationScenarioHandler();
     private final Elms188DisbursementConcurrencyScenarioHandler elms188Handler =
             new Elms188DisbursementConcurrencyScenarioHandler();
+    private final Elms190DisbursementRecoveryScenarioHandler elms190Handler =
+            new Elms190DisbursementRecoveryScenarioHandler();
     private final Elms191RepaymentRecoveryScenarioHandler elms191Handler =
             new Elms191RepaymentRecoveryScenarioHandler();
     private String activeCardId;
@@ -77,6 +79,7 @@ public class Elms182DisbursementAuditTrailSteps {
         elms185Handler.initValidScenario();
         elms186Handler.initValidScenario();
         elms188Handler.initValidScenario();
+        elms190Handler.initValidScenario();
         elms191Handler.initValidScenario();
     }
 
@@ -93,6 +96,10 @@ public class Elms182DisbursementAuditTrailSteps {
         }
         if ("ELMS-188".equals(cardId)) {
             elms188Handler.processValidRequest();
+            return;
+        }
+        if ("ELMS-190".equals(cardId)) {
+            elms190Handler.processValidRequest();
             return;
         }
         if ("ELMS-191".equals(cardId)) {
@@ -126,6 +133,10 @@ public class Elms182DisbursementAuditTrailSteps {
         }
         if ("ELMS-188".equals(activeCardId)) {
             elms188Handler.assertAtomicAuditableOutcome();
+            return;
+        }
+        if ("ELMS-190".equals(activeCardId)) {
+            elms190Handler.assertAtomicAuditableOutcome();
             return;
         }
         if ("ELMS-191".equals(activeCardId)) {
@@ -168,6 +179,10 @@ public class Elms182DisbursementAuditTrailSteps {
         }
         if ("ELMS-188".equals(cardId)) {
             elms188Handler.initMalformedScenario();
+            return;
+        }
+        if ("ELMS-190".equals(cardId)) {
+            elms190Handler.initMalformedScenario();
             return;
         }
         if ("ELMS-191".equals(cardId)) {
@@ -228,6 +243,10 @@ public class Elms182DisbursementAuditTrailSteps {
             elms188Handler.validateMalformedRequest();
             return;
         }
+        if ("ELMS-190".equals(activeCardId)) {
+            elms190Handler.validateMalformedRequest();
+            return;
+        }
         if ("ELMS-191".equals(activeCardId)) {
             elms191Handler.validateMalformedRequest();
             return;
@@ -251,6 +270,10 @@ public class Elms182DisbursementAuditTrailSteps {
         }
         if ("ELMS-188".equals(activeCardId)) {
             elms188Handler.assertFailClosedZeroStateCorruption();
+            return;
+        }
+        if ("ELMS-190".equals(activeCardId)) {
+            elms190Handler.assertFailClosedZeroStateCorruption();
             return;
         }
         if ("ELMS-191".equals(activeCardId)) {
