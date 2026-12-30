@@ -1,4 +1,4 @@
-@lend @mvp @mvp5 @UC-ELMS-05 @ELMS-FS-GP-01 @ELMS-F-GP-12 @ELMS-140 @p0 @regression
+@lend @mvp @mvp4 @mvp-v0.4 @UC-ELMS-05 @p0 @regression
 Feature: Early loan repayment fee calculation and hardship fee waiver governance
   As a lending operations officer
   I want early repayment fees calculated accurately and hardship fee waivers authorized against tenant policy limits under PostgreSQL RLS with atomic outbox emission
