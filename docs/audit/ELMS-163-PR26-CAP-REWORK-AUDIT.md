@@ -27,7 +27,15 @@
   - `lending-runtime`: `1425/1584` (**`89.96%`** >= `85%`) — PASS (PostgreSQL 17, Redis 8.6, Kafka via Testcontainers 2.0.5)
   - `lend-acceptance-tests`: `579/667` (**`86.81%`** >= `85%`) — PASS (`33/33` active Cucumber scenarios + `3/3` Arch/Unit tests)
   - **Bundle Total**: `4847/5475` (**`88.53%`** >= `85%`, `0` failed tests)
-- **Additional Gates**:
+## ELMS-164 Follow-Up Verification & External CI Runner Blocker
+- **Additional Fixes Applied**:
+  - Migrated `deploy/lend-deliverable/Dockerfile` builder and runtime stages from Java 21 (`eclipse-temurin:21-{jdk,jre}-alpine`) to digest-pinned Java 25 LTS (`eclipse-temurin:25.0.5.1_2-{jdk,jre}-alpine-3.24@sha256:...`), keeping non-root `USER lend:lend`.
+  - Aligned `docs/features/lend/adm/18_enhanced_loan_dependency_upgrades.feature` tags (`@lend @UC-ELMS-02`, `@p0 @regression @mvp-v0.4`) and trailing newline to `.gherkin-lintrc`.
+- **External Infrastructure Blocker (Outside Chief Authority)**:
+  - GitHub Actions self-hosted runner `copur-free-lend` (`id: 21`, labels `[self-hosted, Linux, ARM64, copur-free]`) is reported by GitHub API as `status: "offline", busy: true` (`in_progress: 0`, `queued: 31` workflow runs since `2026-12-30T02:42:43Z`).
+  - Independent non-author Gate B audit (`independent_audit`) must be recorded on the exact head SHA after CI completes; per policy, chief does not self-approve, merge, deploy, or restart host runners.
+
+## Additional Gates
   - `regression/MVP-2.manifest`, `MVP-3.manifest`, `MVP-4.manifest`: all non-comment/non-section entries end with `| PASS`.
   - `docs/evidence/lend-proof/{.eval.sha256,mvp3.eval.sha256,mvp4.eval.sha256}`: all hashes intact.
   - `scripts/ci/test/workflow-runners.test.mjs`: `3/3 PASS`.

@@ -1,6 +1,6 @@
 # ELMS-119 — RULE-GATE-04 Feature-Adoption Gate & Release-Notes Diff
 
-- **Card**: `ELMS-119` / `ELMS-126` / `ELMS-163` (Enhanced Loan Management Java 25 LTS & Spring Boot 4.2.1 Modernization)
+- **Card**: `ELMS-119` / `ELMS-126` / `ELMS-163` / `ELMS-164` (Enhanced Loan Management Java 25 LTS & Spring Boot 4.2.1 Modernization)
 - **Repository**: `COPUR/enhanced-loan-management` | **Java**: 25 LTS
 - **UseCaseId**: `UC-ELMS-02` | **FeatureSetId**: `ELMS-FS-DEP-01` | **FeatureId**: `ELMS-F-DEP-06`
 - **Gherkin**: `docs/features/lend/adm/18_enhanced_loan_dependency_upgrades.feature`
@@ -10,7 +10,7 @@
 
 | Library / Runtime | From | To | Key Release-Notes Diff | Adoption / No-Adoption Record |
 | --- | --- | --- | --- | --- |
-| `Java Runtime / Toolchain` | `21` | `25 LTS` | Java 25 LTS (`sourceCompatibility`/`targetCompatibility`, digest-pinned `eclipse-temurin:25.0.5.1_2-jre-alpine-3.24@sha256:...` runtime across all 5 Dockerfiles, and `java-version: '25'` across `.github/workflows/required-gates.yml`). | **Adopted**: Updated `build.gradle`, all 5 Dockerfiles (including `Dockerfile` labels and `./gradlew`), and `.github/workflows/required-gates.yml` lines `30`, `100`, `394`, `469`. |
+| `Java Runtime / Toolchain` | `21` | `25 LTS` | Java 25 LTS (`sourceCompatibility`/`targetCompatibility`, digest-pinned `eclipse-temurin:25.0.5.1_2-{jdk,jre}-alpine-3.24@sha256:...` runtime across all 5 root Dockerfiles plus `deploy/lend-deliverable/Dockerfile`, and `java-version: '25'` across `.github/workflows/required-gates.yml`). | **Adopted**: Updated `build.gradle`, all 5 root Dockerfiles, `deploy/lend-deliverable/Dockerfile`, and `.github/workflows/required-gates.yml` lines `30`, `100`, `398`, `473`. |
 | `org.springframework.boot` | `3.4.3` | `4.2.1` | Spring Framework 7, Jackson 3, Jakarta EE 11, Java 25 LTS support. | **Adopted**: Upgraded `build.gradle` plugin to `4.2.1` and migrated security/problem-advice/test adapters. |
 | `org.springframework.cloud:spring-cloud-starter-openfeign` | `4.1.4` | `5.1.0` | Spring Boot 4.2 / Spring Cloud 2025.1 compatibility. | **No-adoption**: Existing OpenFeign clients preserved. |
 | `Gradle Wrapper` | `8.14.2` | `9.9.4` | Java 25 LTS build runtime support. | **Adopted**: Updated `gradle/wrapper/gradle-wrapper.properties` to `gradle-9.9.4`. |
