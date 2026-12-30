@@ -77,7 +77,8 @@ lending-runtime:RuntimeHealthControllerTest | 2/2 tests | PASS
 lending-runtime:ApiIntegrationRegressionTest | 4/4 tests (OIDC/DPoP/RBAC 403-vs-200) | PASS
 lending-runtime:CacheRegressionTest | 4/4 tests (Testcontainers Redis 8.6) | PASS
 lending-runtime:DatabaseRegressionTest | 4/4 tests (Testcontainers PostgreSQL 17) | PASS
-lending-runtime:jacocoTestCoverageVerification | LINE 89.56% (1416/1581 >= 85%, zero exclusions) | PASS
+lending-runtime:LoanRepaymentScheduleReconciliationGuardTest | 7/7 tests (ELMS-157 locked sha256 7ecb49c7, JaCoCo LINE 95.08% 290/305) | PASS
+lending-runtime:jacocoTestCoverageVerification | LINE 90.46% (1706/1886 >= 85%, zero exclusions; baseline 1416/1581 + ELMS-157 290/305) | PASS
 lend-acceptance-tests:LendAcceptanceUnitAndArchTest | 3/3 tests | PASS
 lend-acceptance-tests:LendAcceptanceSuiteTest | 33/33 active Cucumber scenarios | PASS
 lend-acceptance-tests:jacocoTestCoverageVerification | LINE 87.71% (564/643 >= 85%, zero exclusions) | PASS
