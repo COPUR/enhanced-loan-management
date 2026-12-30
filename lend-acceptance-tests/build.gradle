@@ -21,6 +21,7 @@ configurations.configureEach {
 dependencies {
     implementation project(':loan-marketplace')
     implementation project(':merchant-bnpl')
+    testImplementation project(':lending-runtime')
 
     testImplementation 'io.cucumber:cucumber-java:7.20.1'
     testImplementation 'io.cucumber:cucumber-spring:7.20.1'
