@@ -11,6 +11,7 @@ import com.loanmanagement.bnpl.application.view.CollectionSweepView;
 import com.loanmanagement.bnpl.domain.model.BnplFundingRail;
 import com.loanmanagement.bnpl.infrastructure.adapter.funding.SimulatedInFamilyFundingAdapter;
 import com.loanmanagement.runtime.LendingRuntimeApplication;
+import com.loanmanagement.runtime.persistence.LendTenantRlsSessionContext;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.AmountRequest;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.CreateDisclosureRequest;
@@ -73,6 +74,9 @@ class DatabaseRegressionTest {
 
     @Autowired
     private SimulatedInFamilyFundingAdapter fundingAdapter;
+
+    @Autowired
+    private LendTenantRlsSessionContext tenantRlsSessionContext;
 
     @Test
     @Order(1)
@@ -296,5 +300,95 @@ class DatabaseRegressionTest {
         assertEquals(3, refused.get(), "Remaining 3 concurrent debits must be refused with 422");
         assertEquals(0L, walletLoanService.getWallet(walletId).balanceMinor());
         assertTrue(elapsedMs < 5000L, "Concurrent Postgres checkout regression exceeded SLA: " + elapsedMs + "ms");
+    }
+
+    @Test
+    @Order(5)
+    void postgresForceRlsAndSetConfigIsolateTenantsAndFailClosedWhenUnset() {
+        jdbcTemplate.execute("""
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lend_runtime_dml') THEN
+                        CREATE ROLE lend_runtime_dml LOGIN NOSUPERUSER NOBYPASSRLS;
+                    END IF;
+                END $$;
+                """);
+        jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS lend_tenant_memberships (
+                    tenant_id UUID NOT NULL,
+                    id VARCHAR(128) NOT NULL,
+                    provider VARCHAR(64) NOT NULL,
+                    subject_id VARCHAR(128) NOT NULL,
+                    active BOOLEAN NOT NULL DEFAULT TRUE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    PRIMARY KEY (tenant_id, id)
+                )
+                """);
+        jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS lend_compliance_audit_events (
+                    tenant_id UUID NOT NULL,
+                    id VARCHAR(64) NOT NULL,
+                    membership_id VARCHAR(128) NOT NULL,
+                    actor_subject VARCHAR(128) NOT NULL,
+                    action VARCHAR(64) NOT NULL,
+                    resource_ref VARCHAR(128) NOT NULL,
+                    outcome VARCHAR(32) NOT NULL,
+                    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    PRIMARY KEY (tenant_id, id),
+                    CONSTRAINT fk_lend_audit_membership
+                        FOREIGN KEY (tenant_id, membership_id)
+                        REFERENCES lend_tenant_memberships (tenant_id, id)
+                )
+                """);
+        jdbcTemplate.execute("ALTER TABLE lend_tenant_memberships ENABLE ROW LEVEL SECURITY");
+        jdbcTemplate.execute("ALTER TABLE lend_tenant_memberships FORCE ROW LEVEL SECURITY");
+        jdbcTemplate.execute("DROP POLICY IF EXISTS lend_tenant_memberships_isolation ON lend_tenant_memberships");
+        jdbcTemplate.execute("""
+                CREATE POLICY lend_tenant_memberships_isolation ON lend_tenant_memberships
+                    USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+                    WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+                """);
+        jdbcTemplate.execute("ALTER TABLE lend_compliance_audit_events ENABLE ROW LEVEL SECURITY");
+        jdbcTemplate.execute("ALTER TABLE lend_compliance_audit_events FORCE ROW LEVEL SECURITY");
+        jdbcTemplate.execute("DROP POLICY IF EXISTS lend_compliance_audit_isolation ON lend_compliance_audit_events");
+        jdbcTemplate.execute("""
+                CREATE POLICY lend_compliance_audit_isolation ON lend_compliance_audit_events
+                    USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+                    WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+                """);
+        jdbcTemplate.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON lend_tenant_memberships, lend_compliance_audit_events TO lend_runtime_dml");
+
+        UUID tenantA = UUID.randomUUID();
+        UUID tenantB = UUID.randomUUID();
+        String memA = "mem-a-" + tenantA.toString().substring(0, 8);
+        String memB = "mem-b-" + tenantB.toString().substring(0, 8);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL ROLE lend_runtime_dml");
+            tenantRlsSessionContext.applyTenant(tenantA);
+            jdbcTemplate.update(
+                    "INSERT INTO lend_tenant_memberships (tenant_id, id, provider, subject_id) VALUES (?, ?, 'oidc', 'sub-a')",
+                    tenantA, memA);
+        });
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL ROLE lend_runtime_dml");
+            tenantRlsSessionContext.applyTenant(tenantB);
+            jdbcTemplate.update(
+                    "INSERT INTO lend_tenant_memberships (tenant_id, id, provider, subject_id) VALUES (?, ?, 'oidc', 'sub-b')",
+                    tenantB, memB);
+        });
+
+        Integer visibleToA = transactionTemplate.execute(status -> {
+            jdbcTemplate.execute("SET LOCAL ROLE lend_runtime_dml");
+            tenantRlsSessionContext.applyTenant(tenantA);
+            return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM lend_tenant_memberships", Integer.class);
+        });
+        assertEquals(1, visibleToA, "Tenant A must see strictly its own row under FORCE RLS");
+
+        Integer visibleWhenUnset = transactionTemplate.execute(status -> {
+            jdbcTemplate.execute("SET LOCAL ROLE lend_runtime_dml");
+            return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM lend_tenant_memberships", Integer.class);
+        });
+        assertEquals(0, visibleWhenUnset, "Unset app.current_tenant must fail closed returning 0 rows");
     }
 }
