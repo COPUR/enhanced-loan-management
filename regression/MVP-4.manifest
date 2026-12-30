@@ -61,7 +61,7 @@ loan-marketplace:LoanMarketplaceServiceTest | 6/6 tests | PASS
 loan-marketplace:LoanMarketplaceContractsAndArchTest | 4/4 tests | PASS
 loan-marketplace:LoanMarketplaceDomainTest | 3/3 tests | PASS
 loan-marketplace:LoanMarketplaceControllerAndAdaptersTest | 4/4 tests | PASS
-loan-marketplace:jacocoTestCoverageVerification | LINE 91.36% (1005/1100 >= 85%) | PASS
+loan-marketplace:jacocoTestCoverageVerification | LINE 91.48% (1009/1103 >= 85%) | PASS
 merchant-bnpl:MerchantBnplServiceTest | 7/7 tests | PASS
 merchant-bnpl:MerchantBnplContractsAndArchTest | 3/3 tests | PASS
 merchant-bnpl:MerchantBnplDomainTest | 3/3 tests | PASS
@@ -81,9 +81,9 @@ lending-runtime:jacocoTestCoverageVerification | LINE 89.56% (1416/1581 >= 85%, 
 lend-acceptance-tests:LendAcceptanceUnitAndArchTest | 3/3 tests | PASS
 lend-acceptance-tests:LendAdmCumulativeLockedTest | 5/5 locked governance assertions (sha256 b0819c5d13e815c1e2699110b3ee039084f31fa80e9fd0ab5c222df3ce6e3aae) | PASS
 lend-acceptance-tests:LendAdmCumulativeBehaviourLockedTest | 2/2 locked behavioural assertions (sha256 49932d7cf1469230b86c3aa2bc7e5ba993c86e2065b5d763fe4a3ddb32fe5c62) | PASS
-lend-acceptance-tests:AdmCumulativeStepsUnitTest | 3/3 unit contract assertions (AsyncAPI, OpenAPI breaking change, >=47/0-skip report check) | PASS
-lend-acceptance-tests:LendAcceptanceSuiteTest | 47/47 active Cucumber scenarios (zero ADM exclusions, zero skips) | PASS
-lend-acceptance-tests:jacocoTestCoverageVerification | LINE 87.71% (564/643 >= 85%, zero exclusions) | PASS
+lend-acceptance-tests:AdmCumulativeStepsUnitTest | 5/5 unit contract assertions (AsyncAPI 3.0 schema, OpenAPI schema+op breaking changes, resilient outbox outage/flush, >=47/0-skip report check) | PASS
+lend-acceptance-tests:LendAcceptanceSuiteTest | 47/47 active Cucumber scenarios (17 @adm-*, zero ADM exclusions, zero skips) | PASS
+lend-acceptance-tests:jacocoTestCoverageVerification | LINE 88.21% (591/670 >= 85%, zero exclusions) | PASS
 
 [elms-123-adm-cumulative-no-skips]
 src/test/resources/features/lend/adm/01_adm_b_c_business_and_information.feature :: Only one loan offer can be accepted per request | PASS

@@ -174,6 +174,7 @@ class LoanMarketplaceControllerAndAdaptersTest {
         JsonNode body = MAPPER.readTree(createRes.getResponse().getContentAsString());
         String requestId = body.get("requestId").asText();
         String bestOfferId = body.get("offers").get(0).get("offerId").asText();
+        String secondOfferId = body.get("offers").get(1).get("offerId").asText();
 
         String getUrl = "http://localhost/api/v1/loan-marketplace/offer-requests/" + requestId;
         mockMvc.perform(get("/api/v1/loan-marketplace/offer-requests/{requestId}", requestId)
@@ -201,6 +202,23 @@ class LoanMarketplaceControllerAndAdaptersTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DISBURSED_TO_WALLET"))
                 .andExpect(jsonPath("$.walletId").value("WAL-HTTP-1"));
+
+        // Accepting a second offer in an already-accepted session must return HTTP 409 Conflict
+        String secondAcceptUrl = "http://localhost/api/v1/loan-marketplace/offer-requests/" + requestId + "/offers/" + secondOfferId + "/accept";
+        mockMvc.perform(post("/api/v1/loan-marketplace/offer-requests/{requestId}/offers/{offerId}/accept", requestId, secondOfferId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, "DPoP " + writeJwt)
+                        .header("DPoP", tokenFactory.createDpopProof("POST", secondAcceptUrl, writeJwt))
+                        .header("X-FAPI-Interaction-ID", INTERACTION_ID)
+                        .header("traceparent", TRACEPARENT)
+                        .header("Idempotency-Key", "idem-http-acc-0002")
+                        .header("X-Agent-Mandate-ID", "MND-MKT-1")
+                        .content("""
+                                {"humanApproved":true,"approverRef":"USR-HTTP-1"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("OFFER_ALREADY_ACCEPTED_CONFLICT"));
 
         // 2. Compensation flow -> wallet.credit.failed.v1 & evt.ln.loan.disbursement-compensated.v1 + idempotent 422 replay
         walletAdapter.markWalletClosed("WAL-CLOSED-HTTP");

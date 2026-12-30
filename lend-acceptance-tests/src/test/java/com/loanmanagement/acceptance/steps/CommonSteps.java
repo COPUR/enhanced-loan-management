@@ -6,6 +6,7 @@ import com.loanmanagement.acceptance.infrastructure.LendAcceptanceConfig.Resetta
 import com.loanmanagement.acceptance.infrastructure.LendAcceptanceConfig.ResettableBnplPurchaseRepository;
 import com.loanmanagement.acceptance.infrastructure.LendAcceptanceConfig.ResettableDisbursementRepository;
 import com.loanmanagement.acceptance.infrastructure.LendAcceptanceConfig.ResettableOfferSessionRepository;
+import com.loanmanagement.acceptance.infrastructure.LendAcceptanceConfig.ResilientAcceptanceMarketplaceOutbox;
 import com.loanmanagement.acceptance.infrastructure.LendSchemaInitializer;
 import com.loanmanagement.acceptance.infrastructure.MutableLendClock;
 import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplCollectionLedger;
@@ -76,6 +77,9 @@ public class CommonSteps {
     private InMemoryBnplCollectionLedger bnplCollectionLedger;
 
     @Autowired
+    private ResilientAcceptanceMarketplaceOutbox resilientMarketplaceOutbox;
+
+    @Autowired
     private MutableLendClock businessClock;
 
     @Autowired
@@ -96,6 +100,7 @@ public class CommonSteps {
         bnplLimitRepository.clear();
         bnplPurchaseRepository.clear();
         bnplCollectionLedger.clear();
+        resilientMarketplaceOutbox.reset();
         businessClock.reset();
         TestcontainersStack.resetWireMockDefaults();
         kafkaEventProbe.resetCursorToEnd();

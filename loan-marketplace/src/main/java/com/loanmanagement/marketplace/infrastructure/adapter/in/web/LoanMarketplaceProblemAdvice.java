@@ -5,6 +5,7 @@ import com.loanmanagement.marketplace.application.exception.DisclosureRequiredEx
 import com.loanmanagement.marketplace.application.exception.HumanApprovalRequiredException;
 import com.loanmanagement.marketplace.application.exception.IdempotencyConflictException;
 import com.loanmanagement.marketplace.application.exception.MandateViolationException;
+import com.loanmanagement.marketplace.application.exception.OfferConflictException;
 import com.loanmanagement.marketplace.application.exception.OfferExpiredException;
 import com.loanmanagement.marketplace.application.exception.OfferNotFoundException;
 import com.loanmanagement.marketplace.application.exception.OfferSessionNotFoundException;
@@ -69,6 +70,11 @@ public class LoanMarketplaceProblemAdvice {
     @ExceptionHandler(OfferExpiredException.class)
     public ResponseEntity<ProblemDetail> handleOfferExpired(OfferExpiredException ex) {
         return problem(HttpStatus.CONFLICT, "OFFER_EXPIRED", ex.getMessage());
+    }
+
+    @ExceptionHandler(OfferConflictException.class)
+    public ResponseEntity<ProblemDetail> handleOfferConflict(OfferConflictException ex) {
+        return problem(HttpStatus.CONFLICT, "OFFER_ALREADY_ACCEPTED_CONFLICT", ex.getMessage());
     }
 
     @ExceptionHandler(WalletDisbursementCompensationException.class)

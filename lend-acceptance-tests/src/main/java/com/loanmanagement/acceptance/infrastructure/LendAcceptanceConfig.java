@@ -13,6 +13,8 @@ import com.loanmanagement.bnpl.infrastructure.adapter.outbox.KafkaBnplOutboxAdap
 import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplCollectionLedger;
 import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplIdempotencyStore;
 import com.loanmanagement.bnpl.infrastructure.adapter.persistence.InMemoryBnplMandatePolicy;
+import com.loanmanagement.marketplace.application.port.MarketplaceOutboxMessage;
+import com.loanmanagement.marketplace.application.port.MarketplaceOutboxPort;
 import com.loanmanagement.marketplace.application.service.LoanMarketplaceService;
 import com.loanmanagement.marketplace.domain.model.BankCode;
 import com.loanmanagement.marketplace.domain.model.LoanDisbursement;
@@ -55,10 +57,14 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Configuration
 public class LendAcceptanceConfig {
@@ -136,6 +142,12 @@ public class LendAcceptanceConfig {
     }
 
     @Bean
+    public ResilientAcceptanceMarketplaceOutbox resilientAcceptanceMarketplaceOutbox(
+            KafkaMarketplaceOutboxAdapter kafkaMarketplaceOutboxAdapter) {
+        return new ResilientAcceptanceMarketplaceOutbox(kafkaMarketplaceOutboxAdapter);
+    }
+
+    @Bean
     @Primary
     public LoanMarketplaceService lendAcceptanceMarketplaceService(
             @Value("${lend.acceptance.wiremock-url:http://localhost:8089}") String wiremockUrl,
@@ -143,7 +155,7 @@ public class LendAcceptanceConfig {
             ResettableOfferSessionRepository offerRepo,
             ResettableDisbursementRepository disbRepo,
             FamilyWalletCreditPort walletPort,
-            KafkaMarketplaceOutboxAdapter outboxAdapter,
+            ResilientAcceptanceMarketplaceOutbox outboxAdapter,
             InMemoryMarketplaceIdempotencyStore idempotencyStore,
             InMemoryMarketplaceMandatePolicy mandatePolicy,
             MutableLendClock mutableLendClock) {
@@ -329,6 +341,56 @@ public class LendAcceptanceConfig {
 
         public void clear() {
             store.clear();
+        }
+    }
+
+    public static final class ResilientAcceptanceMarketplaceOutbox implements MarketplaceOutboxPort {
+        private final MarketplaceOutboxPort delegate;
+        private final AtomicBoolean brokerUnavailable = new AtomicBoolean(false);
+        private final Deque<MarketplaceOutboxMessage> pendingOutbox = new ConcurrentLinkedDeque<>();
+
+        public ResilientAcceptanceMarketplaceOutbox(MarketplaceOutboxPort delegate) {
+            this.delegate = delegate;
+        }
+
+        public void setBrokerUnavailable(boolean unavailable) {
+            brokerUnavailable.set(unavailable);
+        }
+
+        public void verifyBrokerReachable(String eventType) {
+            if (brokerUnavailable.get()) {
+                throw new IllegalStateException("Event broker unavailable for " + eventType);
+            }
+        }
+
+        @Override
+        public void enqueue(MarketplaceOutboxMessage message) {
+            try {
+                verifyBrokerReachable(message.ceType());
+                delegate.enqueue(message);
+            } catch (IllegalStateException ex) {
+                pendingOutbox.addLast(message);
+            }
+        }
+
+        public List<MarketplaceOutboxMessage> pendingOutbox() {
+            return List.copyOf(pendingOutbox);
+        }
+
+        public List<MarketplaceOutboxMessage> recoverAndFlush() {
+            brokerUnavailable.set(false);
+            List<MarketplaceOutboxMessage> flushed = new ArrayList<>();
+            MarketplaceOutboxMessage next;
+            while ((next = pendingOutbox.pollFirst()) != null) {
+                delegate.enqueue(next);
+                flushed.add(next);
+            }
+            return flushed;
+        }
+
+        public void reset() {
+            brokerUnavailable.set(false);
+            pendingOutbox.clear();
         }
     }
 }
