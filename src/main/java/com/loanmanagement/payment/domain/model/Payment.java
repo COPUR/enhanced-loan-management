@@ -14,6 +14,9 @@ public class Payment {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Version
+    private Long version;
     
     @Column(name = "loan_id", nullable = false)
     private Long loanId;

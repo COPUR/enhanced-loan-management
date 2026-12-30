@@ -1,6 +1,6 @@
 package com.loanmanagement.dashboard.infrastructure.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.loanmanagement.dashboard.domain.model.AuthenticatedCaller;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;

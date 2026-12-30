@@ -41,7 +41,7 @@ public class LendingDashboardProblemAdvice {
 
     @ExceptionHandler(HumanConfirmationRequiredException.class)
     public ResponseEntity<ProblemDetail> handleHumanConfirmation(HumanConfirmationRequiredException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "HUMAN_CONFIRMATION_REQUIRED", ex.getMessage());
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "HUMAN_CONFIRMATION_REQUIRED", ex.getMessage());
     }
 
     @ExceptionHandler(ReviewerPrincipalMismatchException.class)

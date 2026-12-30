@@ -1,6 +1,9 @@
 package com.loanmanagement.marketplace.infrastructure.adapter.in.web.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -10,19 +13,26 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
-import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
@@ -35,10 +45,38 @@ public class LoanMarketplaceSecurityConfig {
     @Order(20)
     public SecurityFilterChain loanMarketplaceSecurityFilterChain(
             HttpSecurity http,
+            JwtDecoder jwtDecoder,
             DpopProofValidator dpopProofValidator,
             JwtAuthenticationConverter jwtAuthenticationConverter,
             AuthenticationEntryPoint marketplaceAuthenticationEntryPoint,
             AccessDeniedHandler marketplaceAccessDeniedHandler) throws Exception {
+        DpopAwareBearerTokenResolver tokenResolver = new DpopAwareBearerTokenResolver();
+        OncePerRequestFilter jwtAuthFilter = new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(
+                    HttpServletRequest request,
+                    HttpServletResponse response,
+                    FilterChain filterChain) throws ServletException, IOException {
+                try {
+                    String token = tokenResolver.resolve(request);
+                    if (token != null) {
+                        Jwt jwt = jwtDecoder.decode(token);
+                        AbstractAuthenticationToken authentication = jwtAuthenticationConverter.convert(jwt);
+                        SecurityContextHolder.getContext().setAuthentication(authentication);
+                    }
+                } catch (AuthenticationException ex) {
+                    SecurityContextHolder.clearContext();
+                    marketplaceAuthenticationEntryPoint.commence(request, response, ex);
+                    return;
+                } catch (JwtException ex) {
+                    SecurityContextHolder.clearContext();
+                    marketplaceAuthenticationEntryPoint.commence(
+                            request, response, new InvalidBearerTokenException(ex.getMessage(), ex));
+                    return;
+                }
+                filterChain.doFilter(request, response);
+            }
+        };
         DpopProofValidationFilter dpopFilter =
                 new DpopProofValidationFilter(dpopProofValidator, marketplaceAuthenticationEntryPoint);
         return http
@@ -48,16 +86,19 @@ public class LoanMarketplaceSecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/loan-marketplace/**").authenticated()
                         .anyRequest().denyAll())
-                .oauth2ResourceServer(oauth2 -> oauth2
-                        .bearerTokenResolver(new DpopAwareBearerTokenResolver())
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
-                        .authenticationEntryPoint(marketplaceAuthenticationEntryPoint)
-                        .accessDeniedHandler(marketplaceAccessDeniedHandler))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(marketplaceAuthenticationEntryPoint)
                         .accessDeniedHandler(marketplaceAccessDeniedHandler))
-                .addFilterAfter(dpopFilter, BearerTokenAuthenticationFilter.class)
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(dpopFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
+    }
+
+    @Bean
+    public org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer loanMarketplaceJsonMapperCustomizer() {
+        return builder -> builder
+                .disable(tools.jackson.databind.DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     }
 
     @Bean

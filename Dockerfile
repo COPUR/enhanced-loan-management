@@ -5,7 +5,7 @@
 # ============================================================================
 # Stage 1: Build Environment
 # ============================================================================
-FROM gradle:8.11.1-jdk21-alpine AS builder
+FROM eclipse-temurin:25.0.5.1_2-jdk-alpine-3.24@sha256:88488a2809b32145968f888b295e0b3a4f7883924075f18e6b43284f0e1c9d31 AS builder
 
 # Metadata for enterprise tracking and compliance
 LABEL maintainer="Enterprise Banking Team <team@banking.com>"
@@ -13,8 +13,8 @@ LABEL version="1.0.0"
 LABEL description="Enterprise Loan Management System - Banking Microservice"
 LABEL vendor="Banking Solutions Inc."
 LABEL build-date="2025-06-19"
-LABEL spring-boot-version="3.3.6"
-LABEL java-version="21"
+LABEL spring-boot-version="4.2.1"
+LABEL java-version="25"
 
 # Set working directory
 WORKDIR /app
@@ -24,14 +24,14 @@ COPY gradle/ gradle/
 COPY gradlew build.gradle settings.gradle ./
 
 # Download dependencies first (cache layer optimization)
-RUN gradle dependencies --no-daemon
+RUN ./gradlew dependencies --no-daemon
 
 # Copy source code and configuration
 COPY src/ src/
 
 # Build the application with comprehensive validation
 # Note: Skipping tests in Docker build for faster builds - tests run in CI/CD pipeline
-RUN gradle clean bootJar buildInfo --no-daemon -x test \
+RUN ./gradlew clean bootJar buildInfo --no-daemon -x test \
     && cp build/libs/enterprise-loan-management-system.jar app.jar \
     && ls -la build/
 
@@ -39,7 +39,7 @@ RUN gradle clean bootJar buildInfo --no-daemon -x test \
 RUN java -Djarmode=layertools -jar app.jar extract
 
 # Runtime stage - Minimal JRE for production
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.24@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS runtime
 
 # Install security updates and required packages for banking compliance
 RUN apk update \
@@ -85,7 +85,7 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
     CMD /app/healthcheck.sh || exit 1
 
-# Set JVM options for production (Java 21 optimizations with 12-Factor principles)
+# Set JVM options for production (Java 25 LTS optimizations with 12-Factor principles)
 ENV JAVA_OPTS="\
     -server \
     -XX:+UseG1GC \
@@ -231,7 +231,7 @@ CMD ["/app/wait-for-services.sh", "&&", "./gradlew", "fullTestSuite", "--no-daem
 # ============================================================================
 # Stage 5: Kubernetes-Ready Production (final optimized stage)
 # ============================================================================
-FROM eclipse-temurin:21-jre-alpine AS kubernetes
+FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.24@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS kubernetes
 
 # Install Kubernetes-specific tools and dependencies
 RUN apk update && apk add --no-cache \

@@ -1,6 +1,6 @@
 package com.loanmanagement.runtime.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.loanmanagement.dashboard.infrastructure.security.Fapi2DpopDashboardFilter;
 import com.loanmanagement.dashboard.infrastructure.security.LendingDashboardSecurityConfig;
 import com.nimbusds.jose.jwk.source.JWKSource;
@@ -67,6 +67,13 @@ public class LendingRuntimeSecurityConfig {
                         .accessDeniedHandler((req, res, ex) -> writeProblem(res, objectMapper, HttpStatus.FORBIDDEN, "FORBIDDEN", ex.getMessage())))
                 .addFilterBefore(fapiFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
+    }
+
+    @Bean
+    public com.fasterxml.jackson.databind.ObjectMapper jackson2ObjectMapper() {
+        return new com.fasterxml.jackson.databind.ObjectMapper()
+                .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule())
+                .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     }
 
     @Bean

@@ -9,7 +9,6 @@ spring:
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://postgres:5432/banking_system}
     username: ${DATABASE_USERNAME:banking_user}
-    password: ${DATABASE_PASSWORD:banking_secure_pass}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 20
@@ -19,8 +18,9 @@ spring:
       connection-timeout: 30000
   
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: validate
     show-sql: false
     properties:
       hibernate:
@@ -35,7 +35,6 @@ spring:
     redis:
       host: ${REDIS_HOST:redis}
       port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:banking_redis_pass}
       timeout: 10000ms
       database: 0
       jedis:

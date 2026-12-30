@@ -11,7 +11,9 @@ import com.loanmanagement.bnpl.application.view.CollectionSweepView;
 import com.loanmanagement.bnpl.domain.model.BnplFundingRail;
 import com.loanmanagement.bnpl.infrastructure.adapter.funding.SimulatedInFamilyFundingAdapter;
 import com.loanmanagement.runtime.LendingRuntimeApplication;
+import com.loanmanagement.runtime.persistence.PostgresOutboxRelay;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService;
+import jakarta.persistence.OptimisticLockException;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.AmountRequest;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.CreateDisclosureRequest;
 import com.loanmanagement.runtime.wallet.LendWalletLoanService.DisburseLoanRequest;
@@ -33,11 +35,17 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallbackWithoutResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,6 +81,9 @@ class DatabaseRegressionTest {
 
     @Autowired
     private SimulatedInFamilyFundingAdapter fundingAdapter;
+
+    @Autowired
+    private PostgresOutboxRelay postgresOutboxRelay;
 
     @Test
     @Order(1)
@@ -121,16 +132,13 @@ class DatabaseRegressionTest {
         String loanId = "LN-DBREG-" + suffix;
 
         walletLoanService.setCustomerKyc(customer, true);
-        transactionTemplate.execute(new TransactionCallbackWithoutResult() {
-            @Override
-            protected void doInTransactionWithoutResult(TransactionStatus status) {
-                walletLoanService.openWallet(
-                        new OpenWalletRequest(walletId, customer, "TRY"),
-                        "idem-dbreg-rb-" + suffix,
-                        LendRegressionContainers.TRACEPARENT,
-                        "tenant-default");
-                status.setRollbackOnly();
-            }
+        transactionTemplate.executeWithoutResult(status -> {
+            walletLoanService.openWallet(
+                    new OpenWalletRequest(walletId, customer, "TRY"),
+                    "idem-dbreg-rb-" + suffix,
+                    LendRegressionContainers.TRACEPARENT,
+                    "tenant-default");
+            status.setRollbackOnly();
         });
         Integer afterRollback = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM lend_wallets WHERE wallet_id = ?", Integer.class, walletId);
@@ -296,5 +304,76 @@ class DatabaseRegressionTest {
         assertEquals(3, refused.get(), "Remaining 3 concurrent debits must be refused with 422");
         assertEquals(0L, walletLoanService.getWallet(walletId).balanceMinor());
         assertTrue(elapsedMs < 5000L, "Concurrent Postgres checkout regression exceeded SLA: " + elapsedMs + "ms");
+    }
+
+    @Test
+    @Order(5)
+    void postgresOptimisticLockRejectsStaleVersionAndOutboxSkipLockedClaimsDisjointBatches() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String customer = "cust-opt-" + suffix;
+        String walletId = "WL-OPT-" + suffix;
+
+        walletLoanService.setCustomerKyc(customer, true);
+        walletLoanService.openWallet(
+                new OpenWalletRequest(walletId, customer, "TRY"),
+                "idem-opt-open-" + suffix,
+                LendRegressionContainers.TRACEPARENT,
+                "tenant-default");
+
+        // RULE-DB-12: optimistic lock advances version 0 -> 1 and rejects stale version 0
+        long v1 = postgresOutboxRelay.saveWalletBalanceWithOptimisticLock(walletId, 0L, 25_000L);
+        assertEquals(1L, v1);
+        assertThrows(OptimisticLockException.class, () ->
+                postgresOutboxRelay.saveWalletBalanceWithOptimisticLock(walletId, 0L, 99_999L));
+        assertEquals(25_000L, walletLoanService.getWallet(walletId).balanceMinor());
+
+        // RULE-BIAN-01: FOR UPDATE SKIP LOCKED yields non-blocking disjoint batches across concurrent workers
+        jdbcTemplate.update("UPDATE lend_outbox_events SET claimed_by = 'pre-existing' WHERE published_at IS NULL AND claimed_by IS NULL");
+        List<String> seededIds = new ArrayList<>();
+        Instant base = Instant.now();
+        for (int i = 0; i < 6; i++) {
+            String eventId = "evt-skip-" + suffix + "-" + i;
+            seededIds.add(eventId);
+            jdbcTemplate.update("""
+                    INSERT INTO lend_outbox_events (
+                        event_id, tenant_id, event_type, source, occurred_at, traceparent,
+                        aggregate_id, payload_json, dead_lettered
+                    ) VALUES (?, 'tenant-default', 'evt.ln.loan.disbursed.v1', 'urn:lend:test', ?, ?, ?, '{}', FALSE)
+                    """,
+                    eventId,
+                    Timestamp.from(base.plusMillis(i)),
+                    LendRegressionContainers.TRACEPARENT,
+                    walletId);
+        }
+
+        CountDownLatch workerALocked = new CountDownLatch(1);
+        CountDownLatch releaseWorkerA = new CountDownLatch(1);
+
+        CompletableFuture<List<String>> workerA = CompletableFuture.supplyAsync(() ->
+                transactionTemplate.execute(status -> {
+                    List<String> batch = postgresOutboxRelay.claimNextBatch("worker-A-" + suffix, 3);
+                    workerALocked.countDown();
+                    try {
+                        assertTrue(releaseWorkerA.await(5, TimeUnit.SECONDS));
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(ex);
+                    }
+                    return batch;
+                }));
+
+        assertTrue(workerALocked.await(5, TimeUnit.SECONDS), "Worker A must hold SKIP LOCKED rows");
+        List<String> batchB = postgresOutboxRelay.claimNextBatch("worker-B-" + suffix, 3);
+        releaseWorkerA.countDown();
+        List<String> batchA = workerA.get(5, TimeUnit.SECONDS);
+
+        assertEquals(3, batchA.size());
+        assertEquals(3, batchB.size());
+        Set<String> intersection = new HashSet<>(batchA);
+        intersection.retainAll(batchB);
+        assertTrue(intersection.isEmpty(), "FOR UPDATE SKIP LOCKED batches must be disjoint, overlap=" + intersection);
+        Set<String> union = new HashSet<>(batchA);
+        union.addAll(batchB);
+        assertEquals(new HashSet<>(seededIds), union);
     }
 }
