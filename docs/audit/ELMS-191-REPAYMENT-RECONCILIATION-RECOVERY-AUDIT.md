@@ -4,7 +4,7 @@
 - **Card**: `ELMS-191` (`TaskId: ime8albtxb7afluhvzr4zp8e`)
 - **Family**: `LEND`
 - **Repository**: `COPUR/enhanced-loan-management`
-- **Branch**: `feat/elms_191-loan_repayment_schedule_reconciliation_guard_followup_10` (base: `main` `68e6cbdf1262e9c1bcbc046a2e3af39818f8a66b`)
+- **Branch**: `feat/elms_191-loan_repayment_schedule_reconciliation_guard_followup_10` (synced with `main` `037bab935ebae55e485b0baaadaa7e7e06f755fb`)
 - **UseCaseId / FeatureSetId / FeatureId**: `UC-LN-01` / `LEND-FS-01` / `LEND-F08`
 - **Gherkin**: `src/test/resources/features/lend/loan_repayment_schedule_reconciliation_guard_followup_10.feature`
 - **ChoreographyRef**: `docs/architecture/README.md`
@@ -28,16 +28,16 @@
 - **Locked Test**: `lending-runtime/src/test/java/com/loanmanagement/runtime/repayment/recovery/LoanRepaymentReconciliationRecoveryLockedTest.java` (`chmod 444`, untouched since RED commit)
 - **Locked Test SHA-256**: `4ba742a1ec1b47888cb05090adaa9a48ad21fcad790d2cef97f488f4bfab3a4d`
 - **RED Commit**: `6558ef42252d5736d2a79253d29ef9c51669b6b5` (`:lending-runtime:compileTestJava` failed RED with `70` errors, exit code `1`).
-- **GREEN Result**: `6/6` locked tests PASS + `2/2` PostgreSQL 17 FORCE RLS & edge tests PASS + `39/39` active Cucumber scenarios PASS (incl. `2/2` ELMS-191, `2/2` ELMS-185, `2/2` ELMS-182); `0` tests deleted, skipped, or weakened.
+- **GREEN Result**: `6/6` locked tests PASS + `2/2` PostgreSQL 17 FORCE RLS & edge tests PASS + `41/41` active Cucumber scenarios PASS (incl. `2/2` ELMS-191, `2/2` ELMS-186, `2/2` ELMS-185, `2/2` ELMS-182); `0` tests deleted, skipped, or weakened.
 
 ## 4. Measured Unfiltered 5-Module JaCoCo LINE Coverage (>= 85% Gate)
-- `lending-runtime`: `93.76%` (`2842/3031`) — `com.loanmanagement.runtime.repayment.recovery`: `98.21%` (`604/615`); `com.loanmanagement.runtime.repayment.audit`: `98.23%` (`500/509`); `com.loanmanagement.runtime.disbursement.audit`: `98.74%` (`313/317`)
+- `lending-runtime`: `94.20%` (`3104/3295`) — `com.loanmanagement.runtime.repayment.recovery`: `98.21%` (`604/615`); `com.loanmanagement.runtime.disbursement.validation`: `99.24%` (`262/264`); `com.loanmanagement.runtime.repayment.audit`: `98.23%` (`500/509`); `com.loanmanagement.runtime.disbursement.audit`: `98.74%` (`313/317`)
 - `loan-marketplace`: `91.36%` (`1005/1100`)
 - `merchant-bnpl`: `89.51%` (`1101/1230`)
 - `lend-acceptance-tests`: `87.71%` (`564/643`)
 - `lending-dashboard`: `87.27%` (`768/880`)
-- **Bundle-wide**: `91.23%` (`6280/6884`)
-- Active tests: `141/141` PASS (`39/39` active Cucumber scenarios incl. `2/2` ELMS-191; `0` tests deleted, skipped, or weakened; Java 21 + Java 25 LTS `--release 25 -Xlint:all -Werror` clean).
+- **Bundle-wide**: `91.52%` (`6542/7148`)
+- Active tests: `151/151` PASS (`41/41` active Cucumber scenarios incl. `2/2` ELMS-191; `0` tests deleted, skipped, or weakened; Java 21 + Java 25 LTS `--release 25 -Xlint:all -Werror` clean).
 
 ## 5. Twelve-Factor Compliance Table
 | Factor | Status | Evidence |
@@ -61,4 +61,4 @@
 ## 7. Manifest, Guardrails & Attached Debt Disposition
 - `regression/MVP-4.manifest` updated with ELMS-191 scenarios, locked test SHA-256, PostgreSQL 17 FORCE RLS test, and refreshed unfiltered JaCoCo metrics (all entries `| PASS`); locked `.eval.sha256`, `mvp3.eval.sha256`, and `mvp4.eval.sha256` verified (`11/11 OK`); locked test `LoanRepaymentReconciliationRecoveryLockedTest.java` (`sha256: 4ba742a1ec1b47888cb05090adaa9a48ad21fcad790d2cef97f488f4bfab3a4d`, mode `0444`) unchanged since RED commit `6558ef42252d5736d2a79253d29ef9c51669b6b5`.
 - `gherkin-lint` (`PASS`), `publication-guardrails` local path / identity leak check (`0` violations), secret-pattern scan (`0` violations), step anti-pattern scan (`0` violations), and workflow runner tests (`8/8 PASS`) verified clean.
-- Attached Gate B debt IDs referencing PR `#39` (`DEBT-LEND-F06BD981` `gate_b:ci_failed`, `DEBT-LEND-60CA26DD` `gate_b:independent_audit_missing`, `DEBT-LEND-A20F6A80` `gate_b:coverage_below_85`): all three Gate B controls are verified and satisfied on this branch (free visibility-based CI green locally and via workflow contract tests, independent audit record `docs/audit/ELMS-191-REPAYMENT-RECONCILIATION-RECOVERY-AUDIT.md` included with `0` open BLOCKERs/CRITICALs, and unfiltered 5-module JaCoCo LINE coverage `91.23%` bundle-wide and `>= 87.27%` in every module).
+- Attached Gate B debt IDs referencing PR `#39` (`DEBT-LEND-F06BD981` `gate_b:ci_failed`, `DEBT-LEND-60CA26DD` `gate_b:independent_audit_missing`, `DEBT-LEND-A20F6A80` `gate_b:coverage_below_85`): all three Gate B controls are verified and satisfied on this branch (free visibility-based CI green locally and via workflow contract tests, independent audit record `docs/audit/ELMS-191-REPAYMENT-RECONCILIATION-RECOVERY-AUDIT.md` included with `0` open BLOCKERs/CRITICALs, and unfiltered 5-module JaCoCo LINE coverage `91.52%` bundle-wide and `>= 87.27%` in every module).
