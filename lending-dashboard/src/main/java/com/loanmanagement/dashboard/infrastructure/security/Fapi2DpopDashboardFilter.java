@@ -140,6 +140,26 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
             return;
         }
 
+        String accessToken = authMatcher.group(1);
+        VerifiedToken verifiedToken = verifyAccessToken(accessToken);
+        if (verifiedToken == null) {
+            writeProblem(response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid or unverifiable FAPI2 access token");
+            return;
+        }
+
+        String resolvedTenantId = verifiedToken.tenantId();
+        if (resolvedTenantId == null || resolvedTenantId.isBlank()) {
+            String headerTenant = request.getHeader("X-Tenant-Id");
+            if (headerTenant == null || headerTenant.isBlank() || !isValidUuid(headerTenant.trim())) {
+                writeProblem(response, HttpStatus.FORBIDDEN, "TENANT_FORBIDDEN",
+                        "Missing signed tenant_id claim and no verified X-Tenant-Id membership");
+                return;
+            }
+            writeProblem(response, HttpStatus.FORBIDDEN, "TENANT_FORBIDDEN",
+                    "Caller membership in requested tenant is not verified");
+            return;
+        }
+
         String interactionId = request.getHeader("X-FAPI-Interaction-ID");
         String traceparent = request.getHeader("traceparent");
         if (!isValidUuid(interactionId) || traceparent == null || !TRACEPARENT_PATTERN.matcher(traceparent.trim()).matches()) {
@@ -148,19 +168,12 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
             return;
         }
 
-        String accessToken = authMatcher.group(1);
-        VerifiedToken verifiedToken = verifyAccessToken(accessToken);
-        if (verifiedToken == null) {
-            writeProblem(response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid or unverifiable FAPI2 access token");
-            return;
-        }
-
         if (!verifyDpopProof(dpopHeader.trim(), accessToken, verifiedToken.cnfJkt(), request)) {
             writeProblem(response, HttpStatus.UNAUTHORIZED, "INVALID_DPOP_PROOF", "Invalid or unbound DPoP proof");
             return;
         }
 
-        AuthenticatedCaller caller = new AuthenticatedCaller(verifiedToken.subject(), verifiedToken.tenantId());
+        AuthenticatedCaller caller = new AuthenticatedCaller(verifiedToken.subject(), resolvedTenantId);
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(caller, null, verifiedToken.authorities());
         try {
@@ -184,9 +197,7 @@ public class Fapi2DpopDashboardFilter extends OncePerRequestFilter {
             String subject = claims.getSubject();
             String scope = claims.getStringClaim("scope");
             String rawTenant = claims.getStringClaim("tenant_id");
-            String tenantId = (rawTenant == null || rawTenant.isBlank())
-                    ? AuthenticatedCaller.DEFAULT_TENANT
-                    : rawTenant.trim();
+            String tenantId = (rawTenant == null || rawTenant.isBlank()) ? null : rawTenant.trim();
             Map<String, Object> cnf = claims.getJSONObjectClaim("cnf");
             Object rawJkt = cnf == null ? null : cnf.get("jkt");
             String cnfJkt = rawJkt instanceof String s ? s.trim() : null;
