@@ -164,6 +164,8 @@ public class LendRuntimeSchemaInitializer {
                 )
                 """);
         jdbcTemplate.execute("ALTER TABLE lend_outbox_events ADD COLUMN IF NOT EXISTS published_at TIMESTAMP WITH TIME ZONE");
+        jdbcTemplate.execute("ALTER TABLE lend_outbox_events ADD COLUMN IF NOT EXISTS claimed_by VARCHAR(64)");
+        jdbcTemplate.execute("ALTER TABLE lend_wallets ADD COLUMN IF NOT EXISTS version BIGINT DEFAULT 0 NOT NULL");
         jdbcTemplate.execute("ALTER TABLE lend_idempotency ADD COLUMN IF NOT EXISTS tenant_id VARCHAR(64)");
         jdbcTemplate.execute("ALTER TABLE lend_idempotency ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP WITH TIME ZONE");
         jdbcTemplate.execute("""

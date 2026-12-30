@@ -17,15 +17,15 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.kafka:spring-kafka'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
-    implementation 'com.nimbusds:nimbus-jose-jwt:9.47'
+    implementation 'com.nimbusds:nimbus-jose-jwt'
 
     runtimeOnly 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.security:spring-security-test'
     testImplementation 'com.h2database:h2'
-    testImplementation 'org.testcontainers:junit-jupiter:1.20.5'
-    testImplementation 'org.testcontainers:postgresql:1.20.5'
-    testImplementation 'org.testcontainers:kafka:1.20.5'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter:2.0.5'
+    testImplementation 'org.testcontainers:testcontainers-postgresql:2.0.5'
+    testImplementation 'org.testcontainers:testcontainers-kafka:2.0.5'
 }
 
 bootJar {

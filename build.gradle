@@ -49,7 +49,7 @@ dependencies {
     implementation 'org.springframework.kafka:spring-kafka'
     implementation 'org.springframework.cloud:spring-cloud-starter-openfeign:5.1.0'
     
-    // Java 21 Virtual Threads support
+    // Java 25 LTS Virtual Threads support
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     
     // Caffeine for L1 caching

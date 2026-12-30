@@ -9,7 +9,6 @@ spring:
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5435/banking_enterprise}
     username: ${DATABASE_USERNAME:banking_enterprise}
-    password: ${DATABASE_PASSWORD:enterprise_banking_pass_2024}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10

@@ -10,7 +10,7 @@
 
 | Library / Runtime | From | To | Key Release-Notes Diff | Adoption / No-Adoption Record |
 | --- | --- | --- | --- | --- |
-| `Java Runtime / Toolchain` | `21` | `25 LTS` | Java 25 LTS (`sourceCompatibility`/`targetCompatibility`, digest-pinned `eclipse-temurin:25.0.5.1_2-jre-alpine-3.24@sha256:...` runtime across all 5 Dockerfiles). | **Adopted**: Updated `build.gradle` and all 5 Dockerfiles (`owner` to update `.github/workflows/required-gates.yml` `java-version: '25'` — GitHub App lacks `workflows` scope). |
+| `Java Runtime / Toolchain` | `21` | `25 LTS` | Java 25 LTS (`sourceCompatibility`/`targetCompatibility`, `.github/workflows/required-gates.yml` `java-version: '25'`, digest-pinned `eclipse-temurin:25.0.5.1_2-jre-alpine-3.24@sha256:...` runtime across all 6 Dockerfiles incl. `deploy/lend-deliverable/Dockerfile`). | **Adopted**: Updated `build.gradle`, `.github/workflows/required-gates.yml`, and all 6 Dockerfiles. |
 | `org.springframework.boot` | `3.4.3` | `4.2.1` | Spring Framework 7, Jackson 3, Jakarta EE 11, Java 25 LTS support. | **Adopted**: Upgraded `build.gradle` plugin to `4.2.1`. |
 | `org.springframework.cloud:spring-cloud-starter-openfeign` | `4.1.4` | `5.1.0` | Spring Boot 4.2 / Spring Cloud 2025.1 compatibility. | **No-adoption**: Existing OpenFeign clients preserved. |
 | `Gradle Wrapper` | `8.14.2` | `9.9.4` | Java 25 LTS build runtime support. | **Adopted**: Updated `gradle/wrapper/gradle-wrapper.properties` to `gradle-9.9.4`. |
@@ -21,6 +21,6 @@
 | `org.springframework.ai:spring-ai-starter-model-openai` | `1.0.0-M5` (`-openai-spring-boot-starter`, `-core`, `-spring-boot-autoconfigure`) | `1.0.0` (Maven Central GA) | Replaced 404 milestone artifacts with Maven Central GA `org.springframework.ai:spring-ai-starter-model-openai:1.0.0` (verified via `./gradlew :dependencies --configuration compileClasspath`) and removed `repo.spring.io/milestone`. | **Adopted**: Eliminated pre-release milestone dependency. |
 | `JaCoCo` | `0.8.12` | `0.8.14` | Java 25 (class file major version 69) bytecode instrumentation support. | **Adopted**: Upgraded `jacoco.toolVersion` across root and all 5 testable modules. |
 
-## Workflow Note (`.github/workflows/required-gates.yml`)
+## Workflow Status (`.github/workflows/required-gates.yml` & `.github/workflows/publication-guardrails.yml`)
 
-GitHub App credentials do not hold the `workflows` permission to push edits to `.github/workflows/required-gates.yml`. `owner` should apply the 4-line Java 25 LTS update at lines `30`, `100`, `394`, and `469` (`java-version: '21'` -> `java-version: '25'`).
+All 4 Java setup steps in `.github/workflows/required-gates.yml` have been migrated to `java-version: '25'`, and all 8 jobs across both workflows use visibility-based free runner selection (`ubuntu-latest` when public, `["self-hosted","linux","copur-free"]` when private).
