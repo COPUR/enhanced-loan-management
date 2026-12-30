@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     name: ci/build
-    runs-on: [self-hosted, linux, copur-free]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux","copur-free"]') || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -86,7 +86,7 @@ jobs:
 
   test:
     name: ci/test
-    runs-on: [self-hosted, linux, copur-free]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux","copur-free"]') || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -356,7 +356,7 @@ jobs:
 
   security:
     name: ci/security
-    runs-on: [self-hosted, linux, copur-free]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux","copur-free"]') || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -437,7 +437,7 @@ jobs:
   regression:
     name: ci/regression
     needs: [test]
-    runs-on: [self-hosted, linux, copur-free]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux","copur-free"]') || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -512,7 +512,7 @@ jobs:
   cumulative-regression:
     name: ci/cumulative-regression
     needs: [regression]
-    runs-on: [self-hosted, linux, copur-free]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux","copur-free"]') || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

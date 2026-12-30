@@ -8,7 +8,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../../..");
 const workflowsDir = path.join(repoRoot, ".github", "workflows");
 
-const EXPECTED_RUNNER_LABELS = ["self-hosted", "linux", "copur-free"];
+const EXPECTED_VISIBILITY_RUNS_ON =
+  "${{ github.event.repository.private && fromJSON('[\"self-hosted\",\"linux\",\"copur-free\"]') || 'ubuntu-latest' }}";
 const EXPECTED_CONCURRENCY_GROUP = "${{ github.workflow }}-${{ github.ref }}";
 
 function stripYamlComment(line) {
@@ -136,7 +137,7 @@ function getWorkflowFiles() {
     .sort();
 }
 
-test("all workflows exist and avoid hardcoded ubuntu-latest or other GitHub-hosted runners", () => {
+test("all workflows exist and use visibility-based runner selection without hardcoded runners", () => {
   const files = getWorkflowFiles();
   assert.ok(files.includes("required-gates.yml"), "expected required-gates.yml");
   assert.ok(files.includes("publication-guardrails.yml"), "expected publication-guardrails.yml");
@@ -149,16 +150,21 @@ test("all workflows exist and avoid hardcoded ubuntu-latest or other GitHub-host
       false,
       `${relPath} must not hardcode GitHub-hosted runs-on labels`,
     );
+    assert.equal(
+      /\bruns-on\s*:\s*\[[^\]]*(self-hosted|copur-free)/i.test(raw),
+      false,
+      `${relPath} must not hardcode self-hosted or copur-free runs-on labels`,
+    );
 
     const parsed = parseWorkflowSummary(raw);
     const jobEntries = Object.entries(parsed.jobs);
     assert.ok(jobEntries.length > 0, `${relPath} must define at least one job`);
 
     for (const [jobId, job] of jobEntries) {
-      assert.deepEqual(
+      assert.equal(
         job.runsOn,
-        EXPECTED_RUNNER_LABELS,
-        `${relPath} job '${jobId}' must use runs-on: ${JSON.stringify(EXPECTED_RUNNER_LABELS)}`,
+        EXPECTED_VISIBILITY_RUNS_ON,
+        `${relPath} job '${jobId}' must use visibility-based runs-on expression`,
       );
     }
   }
