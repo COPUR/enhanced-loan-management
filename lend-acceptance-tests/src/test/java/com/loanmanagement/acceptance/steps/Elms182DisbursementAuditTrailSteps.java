@@ -35,6 +35,8 @@ public class Elms182DisbursementAuditTrailSteps {
     private static final UUID TENANT_A = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-30T14:00:00Z"), ZoneOffset.UTC);
 
+    private final Elms185RepaymentAuditScenarioHandler elms185Handler = new Elms185RepaymentAuditScenarioHandler();
+    private String activeCardId;
     private InMemoryDisbursementAuditStore store;
     private DisbursementAuditTrailService service;
     private UUID loanId;
@@ -48,6 +50,7 @@ public class Elms182DisbursementAuditTrailSteps {
         Path resolved = resolveRepoPath(choreographyPath);
         assertThat(resolved).exists();
 
+        activeCardId = null;
         store = new InMemoryDisbursementAuditStore();
         service = new DisbursementAuditTrailService(store, FIXED_CLOCK);
         loanId = UUID.randomUUID();
@@ -65,10 +68,16 @@ public class Elms182DisbursementAuditTrailSteps {
                 0L,
                 DisbursementAuditEntry.GENESIS_HASH
         ));
+        elms185Handler.initValidScenario();
     }
 
     @When("a valid domain request for {string} is processed")
     public void aValidDomainRequestForIsProcessed(String cardId) {
+        activeCardId = cardId;
+        if ("ELMS-185".equals(cardId)) {
+            elms185Handler.processValidRequest();
+            return;
+        }
         assertThat(cardId).isEqualTo("ELMS-182");
         DisbursementAuditRequest request = new DisbursementAuditRequest(
                 TENANT_A,
@@ -86,6 +95,10 @@ public class Elms182DisbursementAuditTrailSteps {
 
     @Then("the operation completes atomically and records an auditable outcome")
     public void theOperationCompletesAtomicallyAndRecordsAnAuditableOutcome() {
+        if ("ELMS-185".equals(activeCardId)) {
+            elms185Handler.assertAtomicAuditableOutcome();
+            return;
+        }
         assertThat(firstReceipt).isNotNull();
         assertThat(firstReceipt.replayed()).isFalse();
         assertThat(firstReceipt.auditEntry().sequenceNumber()).isEqualTo(1L);
@@ -111,6 +124,11 @@ public class Elms182DisbursementAuditTrailSteps {
 
     @Given("a malformed or out-of-policy request for {string}")
     public void aMalformedOrOutOfPolicyRequestFor(String cardId) {
+        activeCardId = cardId;
+        if ("ELMS-185".equals(cardId)) {
+            elms185Handler.initMalformedOverpaymentScenario();
+            return;
+        }
         assertThat(cardId).isEqualTo("ELMS-182");
         store = new InMemoryDisbursementAuditStore();
         service = new DisbursementAuditTrailService(store, FIXED_CLOCK);
@@ -153,6 +171,10 @@ public class Elms182DisbursementAuditTrailSteps {
 
     @When("the LEND domain validates the request")
     public void theLendDomainValidatesTheRequest() {
+        if ("ELMS-185".equals(activeCardId)) {
+            elms185Handler.validateMalformedRequest();
+            return;
+        }
         try {
             service.recordAndExecuteDisbursement(conflictingRequest);
         } catch (Exception ex) {
@@ -162,6 +184,10 @@ public class Elms182DisbursementAuditTrailSteps {
 
     @Then("it fails closed with an explicit error and zero state corruption")
     public void itFailsClosedWithAnExplicitErrorAndZeroStateCorruption() {
+        if ("ELMS-185".equals(activeCardId)) {
+            elms185Handler.assertFailClosedZeroStateCorruption();
+            return;
+        }
         assertThat(capturedException)
                 .isInstanceOf(DisbursementAuditConflictException.class)
                 .hasMessageContaining("idem-cucumber-elms-182-guard");
