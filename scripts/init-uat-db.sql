@@ -188,11 +188,13 @@ ALTER TABLE security_monitoring.security_events ENABLE ROW LEVEL SECURITY;
 -- Create security policies
 CREATE POLICY audit_trail_policy ON compliance_audit.audit_trail
     FOR ALL TO banking_user
-    USING (true);
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+    WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid);
 
 CREATE POLICY security_events_policy ON security_monitoring.security_events
     FOR ALL TO banking_user
-    USING (true);
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+    WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid);
 
 \echo 'UAT database initialization completed successfully!'
 \echo 'Schemas created: customer_management, loan_origination, payment_processing, compliance_audit, security_monitoring'

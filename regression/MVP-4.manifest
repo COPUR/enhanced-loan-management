@@ -57,6 +57,10 @@ ADM-G-OAPI-3 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contr
 UI-TYPECHECK | npm --prefix ui run typecheck (tsc --noEmit) | PASS
 UI-OPENAPI-CONTRACT | ui/tests/openapi-contract.test.mjs (4/4 tests) | PASS
 CI-WORKFLOW-RUNNERS | scripts/ci/test/workflow-runners.test.mjs (3/3 tests) | PASS
+CI-RUNNER-VISIBILITY | scripts/ci/test/ci-runner-visibility.test.mjs (5/5 tests, locked sha256 4fe35d11904f347152073443ac872464843186ff7095f4b07e20f9ea75491f4d) | PASS
+ELMS-168-S1 | ci_runner_by_repository_visibility.feature :: Public repository routes guardrail and required-gate jobs to free ubuntu-latest (@lend @UC-LN-01 @adm-g @p0 @regression @mvp-v0.4) | PASS
+ELMS-168-S2 | ci_runner_by_repository_visibility.feature :: Private repository restores free self-hosted runners without changing variables or registrations (@lend @UC-LN-01 @adm-g @p0 @regression @mvp-v0.4) | PASS
+ELMS-168-S3 | ci_runner_by_repository_visibility.feature :: Existing quality gates are preserved and no hard-coded self-hosted runner remains (@lend @UC-LN-01 @adm-g @p0 @regression @mvp-v0.4) | PASS
 
 [gradle-cumulative-modules-and-jacoco-85]
 loan-marketplace:LoanMarketplaceServiceTest | 6/6 tests | PASS
@@ -72,16 +76,21 @@ merchant-bnpl:jacocoTestCoverageVerification | LINE 89.51% (1101/1230 >= 85%) | 
 lending-dashboard:LendingDashboardServiceTest | 8/8 tests | PASS
 lending-dashboard:LendingDashboardContractsAndArchTest | 2/2 tests | PASS
 lending-dashboard:LendingDashboardControllerSecurityTest | 3/3 tests | PASS
-lending-dashboard:jacocoTestCoverageVerification | LINE 87.30% (763/874 >= 85%) | PASS
+lending-dashboard:jacocoTestCoverageVerification | LINE 87.27% (768/880 >= 85%) | PASS
 lending-runtime:LendingRuntimeIntegrationTest | 5/5 tests | PASS
 lending-runtime:LendingRuntimePropertiesTest | 4/4 tests | PASS
 lending-runtime:RuntimeHealthControllerTest | 2/2 tests | PASS
 lending-runtime:ApiIntegrationRegressionTest | 4/4 tests (OIDC/DPoP/RBAC 403-vs-200) | PASS
 lending-runtime:CacheRegressionTest | 4/4 tests (Testcontainers Redis 8.6) | PASS
-lending-runtime:DatabaseRegressionTest | 4/4 tests (Testcontainers PostgreSQL 17) | PASS
+lending-runtime:DatabaseRegressionTest | 5/5 tests (Testcontainers PostgreSQL 17, incl. FORCE RLS + NOBYPASSRLS fail-closed tenant isolation) | PASS
+lending-runtime:LendTenantRlsSessionContextTest | 2/2 tests (parameterized set_config & REQUIRES_NEW compliance audit) | PASS
 lending-runtime:LoanDisbursementAuditTrailLockedTest | 6/6 tests (ELMS-182 locked sha256 7961c221, 0444 byte-identical) | PASS
 lending-runtime:LoanDisbursementAuditPostgresRlsAndEdgeTest | 2/2 tests (Testcontainers PostgreSQL 17 FORCE RLS, append-only trigger & edge guards) | PASS
-lending-runtime:jacocoTestCoverageVerification | LINE 91.10% (1729/1898 >= 85%; disbursement.audit 98.74% 313/317) | PASS
+lending-runtime:jacocoTestCoverageVerification | LINE 91.14% (1738/1907 >= 85%; disbursement.audit 98.74% 313/317, zero exclusions) | PASS
 lend-acceptance-tests:LendAcceptanceUnitAndArchTest | 3/3 tests | PASS
 lend-acceptance-tests:LendAcceptanceSuiteTest | 35/35 active Cucumber scenarios (incl. ELMS-182 disbursement audit trail) | PASS
-lend-acceptance-tests:jacocoTestCoverageVerification | LINE 87.71% (564/643 >= 85%; bundle 89.85% 5162/5745) | PASS
+lend-acceptance-tests:jacocoTestCoverageVerification | LINE 87.71% (564/643 >= 85%, zero exclusions) | PASS
+
+[elms-132-golden-principles-additions]
+ELMS-132-LOCKED-TEST | lending-dashboard/src/test/java/com/loanmanagement/dashboard/infrastructure/security/GoldenPrinciplesAdditionsLockedTest.java (chmod 444, sha256 33a7421e31f265be3e668be6aee48329ff0d21f7d4dd42c2e7fe7587b5da1129) | PASS
+ELMS-132-FEATURE | src/test/resources/features/lend/08_golden_principles_additions.feature | PASS
