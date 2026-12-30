@@ -19,10 +19,10 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
-import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import java.io.IOException;
 
@@ -36,11 +36,16 @@ public class LoanMarketplaceSecurityConfig {
     public SecurityFilterChain loanMarketplaceSecurityFilterChain(
             HttpSecurity http,
             DpopProofValidator dpopProofValidator,
+            JwtDecoder jwtDecoder,
             JwtAuthenticationConverter jwtAuthenticationConverter,
             AuthenticationEntryPoint marketplaceAuthenticationEntryPoint,
             AccessDeniedHandler marketplaceAccessDeniedHandler) throws Exception {
-        DpopProofValidationFilter dpopFilter =
-                new DpopProofValidationFilter(dpopProofValidator, marketplaceAuthenticationEntryPoint);
+        DpopProofValidationFilter dpopFilter = new DpopProofValidationFilter(
+                new DpopAwareBearerTokenResolver(),
+                jwtDecoder,
+                jwtAuthenticationConverter,
+                dpopProofValidator,
+                marketplaceAuthenticationEntryPoint);
         return http
                 .securityMatcher("/api/v1/loan-marketplace/**")
                 .csrf(AbstractHttpConfigurer::disable)
@@ -48,15 +53,10 @@ public class LoanMarketplaceSecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/loan-marketplace/**").authenticated()
                         .anyRequest().denyAll())
-                .oauth2ResourceServer(oauth2 -> oauth2
-                        .bearerTokenResolver(new DpopAwareBearerTokenResolver())
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
-                        .authenticationEntryPoint(marketplaceAuthenticationEntryPoint)
-                        .accessDeniedHandler(marketplaceAccessDeniedHandler))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(marketplaceAuthenticationEntryPoint)
                         .accessDeniedHandler(marketplaceAccessDeniedHandler))
-                .addFilterAfter(dpopFilter, BearerTokenAuthenticationFilter.class)
+                .addFilterBefore(dpopFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 

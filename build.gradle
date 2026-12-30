@@ -1,11 +1,11 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '3.4.3'
+    id 'org.springframework.boot' version '3.5.16'
     id 'io.spring.dependency-management' version '1.1.7'
     id 'jacoco'
 }
 
-// Apply Java 21 banking features configuration
+// Apply Java 25 LTS banking features configuration
 apply from: 'gradle/java21-features.gradle'
 
 // Root project configuration for FAPI 2.0 + DPoP implementation
@@ -13,21 +13,24 @@ group = 'com.loanmanagement'
 version = '1.0.0-SNAPSHOT'
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 compileJava {
-    options.compilerArgs.addAll(['--enable-preview'])
+    options.compilerArgs.addAll(['-parameters'])
 }
 
 compileTestJava {
-    options.compilerArgs.addAll(['--enable-preview'])
+    options.compilerArgs.addAll(['-parameters'])
 }
 
 repositories {
     mavenCentral()
-    maven { url 'https://repo.spring.io/milestone' } // For Spring AI milestone releases
+    maven { url = uri('https://repo.spring.io/milestone') } // For Spring AI milestone releases
 }
 
 configurations {
@@ -48,7 +51,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-cache'
     implementation 'org.springframework.kafka:spring-kafka'
-    implementation 'org.springframework.cloud:spring-cloud-starter-openfeign:4.1.4'
+    implementation 'org.springframework.cloud:spring-cloud-starter-openfeign:4.3.3'
     
     // Java 21 Virtual Threads support
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
@@ -126,9 +129,11 @@ dependencies {
     runtimeOnly 'com.h2database:h2'
     runtimeOnly 'org.postgresql:postgresql'
 
-    // Lombok
-    compileOnly 'org.projectlombok:lombok'
-    annotationProcessor 'org.projectlombok:lombok'
+    // Lombok (Java 25 LTS compatible)
+    compileOnly 'org.projectlombok:lombok:1.18.48'
+    annotationProcessor 'org.projectlombok:lombok:1.18.48'
+    testCompileOnly 'org.projectlombok:lombok:1.18.48'
+    testAnnotationProcessor 'org.projectlombok:lombok:1.18.48'
 
     // Testing - Enhanced for FAPI 2.0 + DPoP
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
@@ -147,7 +152,7 @@ test {
 }
 
 jacoco {
-    toolVersion = "0.8.12"
+    toolVersion = "0.8.15"
 }
 
 jacocoTestReport {
@@ -185,7 +190,7 @@ allprojects {
 
     repositories {
         mavenCentral()
-        maven { url 'https://repo.spring.io/milestone' } // For Spring AI milestone releases
+        maven { url = uri('https://repo.spring.io/milestone') } // For Spring AI milestone releases
     }
 }
 
@@ -195,16 +200,19 @@ subprojects {
     apply plugin: 'io.spring.dependency-management'
 
     java {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+        sourceCompatibility = JavaVersion.VERSION_25
+        targetCompatibility = JavaVersion.VERSION_25
     }
     
     compileJava {
-        options.compilerArgs.addAll(['--enable-preview'])
+        options.compilerArgs.addAll(['-parameters'])
     }
     
     compileTestJava {
-        options.compilerArgs.addAll(['--enable-preview'])
+        options.compilerArgs.addAll(['-parameters'])
     }
 
     configurations {
@@ -224,7 +232,7 @@ subprojects {
         implementation 'org.springframework.boot:spring-boot-starter-data-redis'
         implementation 'org.springframework.boot:spring-boot-starter-cache'
         implementation 'org.springframework.kafka:spring-kafka'
-        implementation 'org.springframework.cloud:spring-cloud-starter-openfeign:4.1.4'
+        implementation 'org.springframework.cloud:spring-cloud-starter-openfeign:4.3.3'
         
         // Caffeine for L1 caching
         implementation 'com.github.ben-manes.caffeine:caffeine'
@@ -261,9 +269,11 @@ subprojects {
         runtimeOnly 'com.h2database:h2'
         runtimeOnly 'org.postgresql:postgresql'
 
-        // Lombok
-        compileOnly 'org.projectlombok:lombok'
-        annotationProcessor 'org.projectlombok:lombok'
+        // Lombok (Java 25 LTS compatible)
+        compileOnly 'org.projectlombok:lombok:1.18.48'
+        annotationProcessor 'org.projectlombok:lombok:1.18.48'
+        testCompileOnly 'org.projectlombok:lombok:1.18.48'
+        testAnnotationProcessor 'org.projectlombok:lombok:1.18.48'
 
         // Testing
         testImplementation 'org.springframework.boot:spring-boot-starter-test'

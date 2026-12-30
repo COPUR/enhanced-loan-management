@@ -1,10 +1,10 @@
 # Multi-stage build for Customer Service
-FROM openjdk:21-jdk-alpine AS builder
+FROM eclipse-temurin:25-jdk-alpine@sha256:22edbb1021420ae6e248519d1af07577742314d67d4c60fcbb2e285b7e47fa78 AS builder
 WORKDIR /app
 COPY . .
 RUN ./gradlew clean build -x test
 
-FROM openjdk:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89
 RUN addgroup -g 1001 -S banking && \
     adduser -S -D -h /app banking banking && \
     apk add --no-cache curl
