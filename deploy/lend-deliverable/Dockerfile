@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13 AS builder
+FROM eclipse-temurin:25.0.5.1_2-jdk-alpine-3.24@sha256:88488a2809b32145968f888b295e0b3a4f7883924075f18e6b43284f0e1c9d31 AS builder
 
 WORKDIR /workspace
 COPY gradlew gradlew.bat settings.gradle build.gradle ./
@@ -14,7 +14,7 @@ COPY lending-runtime ./lending-runtime
 
 RUN chmod +x gradlew && ./gradlew --no-daemon :lending-runtime:bootJar
 
-FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 AS runtime
+FROM eclipse-temurin:25.0.5.1_2-jre-alpine-3.24@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS runtime
 
 RUN addgroup -S lend && adduser -S -G lend lend
 WORKDIR /app

@@ -23,7 +23,7 @@ import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -329,7 +329,7 @@ class LendingRuntimeIntegrationTest {
                         .header("traceparent", TRACEPARENT)
                         .header("Idempotency-Key", "idem-chk-fail-" + suffix)
                         .content("{\"orderId\":\"ord-fail-" + suffix + "\",\"amountMinor\":999999,\"currency\":\"TRY\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("insufficient-funds"));
 
         String orderId = "ord-" + suffix;
@@ -368,7 +368,7 @@ class LendingRuntimeIntegrationTest {
                         .header("Idempotency-Key", "idem-disb-fail-" + suffix)
                         .content("{\"loanId\":\"" + loanId + "\",\"offerRef\":\"" + offerRef + "\",\"customerRef\":\""
                                 + customerRef + "\",\"walletId\":\"" + walletId + "\",\"currency\":\"TRY\",\"principalMinor\":500000,\"termMonths\":6,\"monthlyRateBps\":200}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("DISCLOSURE_REQUIRED"));
 
         // Pre-contract disclosure (500000 * 0.02 * 6 = 60000 baseInterest, 9000 BSMV, 9000 KKDF -> 578000)
@@ -629,7 +629,7 @@ class LendingRuntimeIntegrationTest {
                         .content("{\"limitId\":\"" + limitId + "\",\"orderId\":\"ORD-OVERLIMIT-" + suffix
                                 + "\",\"amountMinorUnits\":500000,\"currency\":\"TRY\",\"instalmentsCount\":6,\"fundingRail\":\"FAMILY_WALLET\",\"fundingRef\":\""
                                 + walletId + "\",\"purchaseDate\":\"2026-12-06\"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
     }
 
     @Test
@@ -734,7 +734,7 @@ class LendingRuntimeIntegrationTest {
                         .header("traceparent", TRACEPARENT)
                         .header("Idempotency-Key", "idem-mkt-nodisc-" + suffix)
                         .content("{\"humanApproved\":true,\"approverRef\":\"lend-operator\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("DISCLOSURE_REQUIRED"));
 
         // 6. Issue KFS disclosure, accept best offer once, and verify single wallet credit
@@ -892,7 +892,7 @@ class LendingRuntimeIntegrationTest {
                         .header("traceparent", TRACEPARENT)
                         .header("Idempotency-Key", "idem-j3-acc-1-" + suffix)
                         .content("{\"humanApproved\":true,\"approverRef\":\"lend-operator\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("WALLET_CREDIT_FAILED_COMPENSATED"))
                 .andReturn();
         String expectedCompRef = objectMapper.readTree(firstComp.getResponse().getContentAsString()).get("compensationRef").asText();
@@ -905,7 +905,7 @@ class LendingRuntimeIntegrationTest {
                         .header("traceparent", TRACEPARENT)
                         .header("Idempotency-Key", "idem-j3-acc-2-" + suffix)
                         .content("{\"humanApproved\":true,\"approverRef\":\"lend-operator\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("WALLET_CREDIT_FAILED_COMPENSATED"))
                 .andExpect(jsonPath("$.compensationRef").value(expectedCompRef));
 
@@ -979,7 +979,7 @@ class LendingRuntimeIntegrationTest {
                         .header("traceparent", TRACEPARENT)
                         .header("Idempotency-Key", "idem-j3-overpay-" + suffix)
                         .content("{\"amountMinor\":99999900,\"currency\":\"TRY\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("OVERPAYMENT_NOT_ALLOWED"));
 
         mockMvc.perform(get("/api/v1/loans/" + loanId)

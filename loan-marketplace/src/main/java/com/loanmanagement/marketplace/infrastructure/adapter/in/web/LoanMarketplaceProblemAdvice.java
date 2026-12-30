@@ -58,12 +58,12 @@ public class LoanMarketplaceProblemAdvice {
 
     @ExceptionHandler(HumanApprovalRequiredException.class)
     public ResponseEntity<ProblemDetail> handleHitlRequired(HumanApprovalRequiredException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "HUMAN_APPROVAL_REQUIRED", ex.getMessage());
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "HUMAN_APPROVAL_REQUIRED", ex.getMessage());
     }
 
     @ExceptionHandler(DisclosureRequiredException.class)
     public ResponseEntity<ProblemDetail> handleDisclosureRequired(DisclosureRequiredException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "DISCLOSURE_REQUIRED", ex.getMessage());
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "DISCLOSURE_REQUIRED", ex.getMessage());
     }
 
     @ExceptionHandler(OfferExpiredException.class)
@@ -73,12 +73,12 @@ public class LoanMarketplaceProblemAdvice {
 
     @ExceptionHandler(WalletDisbursementCompensationException.class)
     public ResponseEntity<ProblemDetail> handleCompensation(WalletDisbursementCompensationException ex) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
         detail.setTitle("WALLET_CREDIT_FAILED_COMPENSATED");
         detail.setProperty("code", "WALLET_CREDIT_FAILED_COMPENSATED");
         detail.setProperty("disbursementId", ex.getDisbursementId());
         detail.setProperty("compensationRef", ex.getCompensationRef());
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(detail);
     }

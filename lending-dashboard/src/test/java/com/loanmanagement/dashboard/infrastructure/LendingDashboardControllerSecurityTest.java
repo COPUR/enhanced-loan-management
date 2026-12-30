@@ -31,9 +31,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -228,7 +228,7 @@ class LendingDashboardControllerSecurityTest {
 
         // Verify bounded JTI cache evicts oldest entries cleanly at maxSeenJtis
         Fapi2DpopDashboardFilter smallFilter = new Fapi2DpopDashboardFilter(
-                new ObjectMapper(), null, ISSUER, AUDIENCE, Clock.fixed(FIXED_NOW, ZoneOffset.UTC), 2);
+                new tools.jackson.databind.ObjectMapper(), null, ISSUER, AUDIENCE, Clock.fixed(FIXED_NOW, ZoneOffset.UTC), 2);
         assertThat(smallFilter.claimJtiOnce("k1", FIXED_NOW)).isTrue();
         assertThat(smallFilter.claimJtiOnce("k2", FIXED_NOW)).isTrue();
         assertThat(smallFilter.claimJtiOnce("k3", FIXED_NOW)).isTrue();

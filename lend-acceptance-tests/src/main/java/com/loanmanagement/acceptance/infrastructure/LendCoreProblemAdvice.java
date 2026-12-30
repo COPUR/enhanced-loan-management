@@ -26,17 +26,17 @@ public class LendCoreProblemAdvice {
 
     @ExceptionHandler(InsufficientWalletFundsException.class)
     public ResponseEntity<ProblemDetail> handleInsufficientFunds(InsufficientWalletFundsException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "insufficient-funds", "INSUFFICIENT_FUNDS", ex.getMessage());
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "insufficient-funds", "INSUFFICIENT_FUNDS", ex.getMessage());
     }
 
     @ExceptionHandler(ExcessiveRefundException.class)
     public ResponseEntity<ProblemDetail> handleExcessiveRefund(ExcessiveRefundException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "refund-exceeds-order", "REFUND_EXCEEDS_ORDER", ex.getMessage());
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "refund-exceeds-order", "REFUND_EXCEEDS_ORDER", ex.getMessage());
     }
 
     @ExceptionHandler(OverpaymentNotAllowedException.class)
     public ResponseEntity<ProblemDetail> handleOverpayment(OverpaymentNotAllowedException ex) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "overpayment-not-allowed", "OVERPAYMENT_NOT_ALLOWED", ex.getMessage());
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "overpayment-not-allowed", "OVERPAYMENT_NOT_ALLOWED", ex.getMessage());
     }
 
     @ExceptionHandler(DisclosureRequiredException.class)

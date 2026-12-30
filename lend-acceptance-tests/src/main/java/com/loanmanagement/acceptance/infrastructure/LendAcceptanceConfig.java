@@ -64,6 +64,13 @@ import java.util.concurrent.ConcurrentHashMap;
 public class LendAcceptanceConfig {
 
     @Bean
+    public ObjectMapper jackson2ObjectMapper() {
+        return new ObjectMapper()
+                .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule())
+                .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    }
+
+    @Bean
     @Primary
     public Clock systemSecurityClock() {
         return Clock.systemUTC();
@@ -102,7 +109,9 @@ public class LendAcceptanceConfig {
         jwtProcessor.setJWSKeySelector(new JWSVerificationKeySelector<>(
                 JWSAlgorithm.ES256,
                 acceptanceJwkSource));
-        return new NimbusJwtDecoder(jwtProcessor);
+        NimbusJwtDecoder decoder = new NimbusJwtDecoder(jwtProcessor);
+        decoder.setJwtValidator(new org.springframework.security.oauth2.jwt.JwtTimestampValidator());
+        return decoder;
     }
 
     @Bean
@@ -193,15 +202,55 @@ public class LendAcceptanceConfig {
     }
 
     @Bean
+    public org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer acceptanceJsonMapperCustomizer() {
+        return builder -> builder.disable(tools.jackson.databind.DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
+    }
+
+    @Bean
     @Order(30)
     public SecurityFilterChain lendCoreSecurityFilterChain(
             HttpSecurity http,
             JwtDecoder acceptanceJwtDecoder,
-            ObjectMapper objectMapper) throws Exception {
+            tools.jackson.databind.ObjectMapper objectMapper) throws Exception {
         JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
         authoritiesConverter.setAuthorityPrefix("SCOPE_");
         JwtAuthenticationConverter jwtAuthConverter = new JwtAuthenticationConverter();
         jwtAuthConverter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
+        var tokenResolver = new com.loanmanagement.marketplace.infrastructure.adapter.in.web.security.DpopAwareBearerTokenResolver();
+        org.springframework.security.web.AuthenticationEntryPoint entryPoint = (req, res, ex) -> {
+            ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+            pd.setTitle("UNAUTHORIZED");
+            pd.setProperty("code", "UNAUTHORIZED");
+            res.setStatus(HttpStatus.UNAUTHORIZED.value());
+            res.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+            objectMapper.writeValue(res.getOutputStream(), pd);
+        };
+        org.springframework.web.filter.OncePerRequestFilter jwtAuthFilter = new org.springframework.web.filter.OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(
+                    jakarta.servlet.http.HttpServletRequest request,
+                    jakarta.servlet.http.HttpServletResponse response,
+                    jakarta.servlet.FilterChain filterChain) throws jakarta.servlet.ServletException, java.io.IOException {
+                try {
+                    String token = tokenResolver.resolve(request);
+                    if (token != null) {
+                        org.springframework.security.oauth2.jwt.Jwt jwt = acceptanceJwtDecoder.decode(token);
+                        org.springframework.security.core.context.SecurityContextHolder.getContext()
+                                .setAuthentication(jwtAuthConverter.convert(jwt));
+                    }
+                } catch (org.springframework.security.core.AuthenticationException ex) {
+                    org.springframework.security.core.context.SecurityContextHolder.clearContext();
+                    entryPoint.commence(request, response, ex);
+                    return;
+                } catch (org.springframework.security.oauth2.jwt.JwtException ex) {
+                    org.springframework.security.core.context.SecurityContextHolder.clearContext();
+                    entryPoint.commence(request, response,
+                            new org.springframework.security.oauth2.server.resource.InvalidBearerTokenException(ex.getMessage(), ex));
+                    return;
+                }
+                filterChain.doFilter(request, response);
+            }
+        };
 
         return http
                 .securityMatcher(
@@ -215,17 +264,8 @@ public class LendAcceptanceConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth2 -> oauth2
-                        .bearerTokenResolver(new com.loanmanagement.marketplace.infrastructure.adapter.in.web.security.DpopAwareBearerTokenResolver())
-                        .jwt(jwt -> jwt.decoder(acceptanceJwtDecoder).jwtAuthenticationConverter(jwtAuthConverter))
-                        .authenticationEntryPoint((req, res, ex) -> {
-                            ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
-                            pd.setTitle("UNAUTHORIZED");
-                            pd.setProperty("code", "UNAUTHORIZED");
-                            res.setStatus(HttpStatus.UNAUTHORIZED.value());
-                            res.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                            objectMapper.writeValue(res.getOutputStream(), pd);
-                        }))
+                .exceptionHandling(eh -> eh.authenticationEntryPoint(entryPoint))
+                .addFilterBefore(jwtAuthFilter, org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 

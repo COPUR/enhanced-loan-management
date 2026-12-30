@@ -214,8 +214,6 @@ public final class OpenApiContractVerifier {
             Set<String> patterns = new LinkedHashSet<>();
             if (info.getPathPatternsCondition() != null) {
                 patterns.addAll(info.getPathPatternsCondition().getPatternValues());
-            } else if (info.getPatternsCondition() != null) {
-                patterns.addAll(info.getPatternsCondition().getPatterns());
             }
             Set<RequestMethod> methods = info.getMethodsCondition().getMethods();
             if (methods.isEmpty()) {
