@@ -36,6 +36,8 @@ public class Elms182DisbursementAuditTrailSteps {
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-30T14:00:00Z"), ZoneOffset.UTC);
 
     private final Elms185RepaymentAuditScenarioHandler elms185Handler = new Elms185RepaymentAuditScenarioHandler();
+    private final Elms186DisbursementValidationScenarioHandler elms186Handler =
+            new Elms186DisbursementValidationScenarioHandler();
     private String activeCardId;
     private InMemoryDisbursementAuditStore store;
     private DisbursementAuditTrailService service;
@@ -69,6 +71,7 @@ public class Elms182DisbursementAuditTrailSteps {
                 DisbursementAuditEntry.GENESIS_HASH
         ));
         elms185Handler.initValidScenario();
+        elms186Handler.initValidScenario();
     }
 
     @When("a valid domain request for {string} is processed")
@@ -76,6 +79,10 @@ public class Elms182DisbursementAuditTrailSteps {
         activeCardId = cardId;
         if ("ELMS-185".equals(cardId)) {
             elms185Handler.processValidRequest();
+            return;
+        }
+        if ("ELMS-186".equals(cardId)) {
+            elms186Handler.processValidRequest();
             return;
         }
         assertThat(cardId).isEqualTo("ELMS-182");
@@ -97,6 +104,10 @@ public class Elms182DisbursementAuditTrailSteps {
     public void theOperationCompletesAtomicallyAndRecordsAnAuditableOutcome() {
         if ("ELMS-185".equals(activeCardId)) {
             elms185Handler.assertAtomicAuditableOutcome();
+            return;
+        }
+        if ("ELMS-186".equals(activeCardId)) {
+            elms186Handler.assertAtomicAuditableOutcome();
             return;
         }
         assertThat(firstReceipt).isNotNull();
@@ -127,6 +138,10 @@ public class Elms182DisbursementAuditTrailSteps {
         activeCardId = cardId;
         if ("ELMS-185".equals(cardId)) {
             elms185Handler.initMalformedOverpaymentScenario();
+            return;
+        }
+        if ("ELMS-186".equals(cardId)) {
+            elms186Handler.initMalformedScenario();
             return;
         }
         assertThat(cardId).isEqualTo("ELMS-182");
@@ -175,6 +190,10 @@ public class Elms182DisbursementAuditTrailSteps {
             elms185Handler.validateMalformedRequest();
             return;
         }
+        if ("ELMS-186".equals(activeCardId)) {
+            elms186Handler.validateMalformedRequest();
+            return;
+        }
         try {
             service.recordAndExecuteDisbursement(conflictingRequest);
         } catch (Exception ex) {
@@ -186,6 +205,10 @@ public class Elms182DisbursementAuditTrailSteps {
     public void itFailsClosedWithAnExplicitErrorAndZeroStateCorruption() {
         if ("ELMS-185".equals(activeCardId)) {
             elms185Handler.assertFailClosedZeroStateCorruption();
+            return;
+        }
+        if ("ELMS-186".equals(activeCardId)) {
+            elms186Handler.assertFailClosedZeroStateCorruption();
             return;
         }
         assertThat(capturedException)
