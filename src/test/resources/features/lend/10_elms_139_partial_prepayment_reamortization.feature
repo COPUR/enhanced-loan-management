@@ -1,4 +1,4 @@
-@lend @mvp @mvp5 @UC-ELMS-22 @ELMS-FS-22 @ELMS-F22 @ELMS-139 @p0 @regression
+@lend @mvp @mvp4 @mvp-v0.4 @UC-ELMS-22 @p0 @regression
 Feature: Partial loan prepayment and remaining instalment re-amortization
   As a borrower and lending operations team
   I want partial loan prepayments to reduce principal, re-amortize remaining instalments, enforce PostgreSQL RLS tenant isolation, and emit evt.ln.loan.schedule-reamortized.v1 atomically under @Version optimistic locking
