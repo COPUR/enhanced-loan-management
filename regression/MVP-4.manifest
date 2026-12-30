@@ -61,12 +61,12 @@ loan-marketplace:LoanMarketplaceServiceTest | 6/6 tests | PASS
 loan-marketplace:LoanMarketplaceContractsAndArchTest | 4/4 tests | PASS
 loan-marketplace:LoanMarketplaceDomainTest | 3/3 tests | PASS
 loan-marketplace:LoanMarketplaceControllerAndAdaptersTest | 4/4 tests | PASS
-loan-marketplace:jacocoTestCoverageVerification | LINE 91.36% (1005/1100 >= 85%) | PASS
+loan-marketplace:jacocoTestCoverageVerification | LINE 87.40% (978/1119 >= 85%) | PASS
 merchant-bnpl:MerchantBnplServiceTest | 7/7 tests | PASS
 merchant-bnpl:MerchantBnplContractsAndArchTest | 3/3 tests | PASS
 merchant-bnpl:MerchantBnplDomainTest | 3/3 tests | PASS
 merchant-bnpl:BnplControllerSecurityAndAdaptersTest | 3/3 tests | PASS
-merchant-bnpl:jacocoTestCoverageVerification | LINE 89.51% (1101/1230 >= 85%) | PASS
+merchant-bnpl:jacocoTestCoverageVerification | LINE 89.52% (1102/1231 >= 85%) | PASS
 lending-dashboard:LendingDashboardServiceTest | 8/8 tests | PASS
 lending-dashboard:LendingDashboardContractsAndArchTest | 2/2 tests | PASS
 lending-dashboard:LendingDashboardControllerSecurityTest | 3/3 tests | PASS
@@ -77,11 +77,12 @@ lending-runtime:RuntimeHealthControllerTest | 2/2 tests | PASS
 lending-runtime:ApiIntegrationRegressionTest | 4/4 tests (OIDC/DPoP/RBAC 403-vs-200) | PASS
 lending-runtime:CacheRegressionTest | 4/4 tests (Testcontainers Redis 8.6) | PASS
 lending-runtime:DatabaseRegressionTest | 4/4 tests (Testcontainers PostgreSQL 17) | PASS
-lending-runtime:jacocoTestCoverageVerification | LINE 89.56% (1416/1581 >= 85%, zero exclusions) | PASS
+lending-runtime:jacocoTestCoverageVerification | LINE 89.96% (1425/1584 >= 85%, zero exclusions) | PASS
 lend-acceptance-tests:LendAcceptanceUnitAndArchTest | 3/3 tests | PASS
 lend-acceptance-tests:LendAcceptanceSuiteTest | 33/33 active Cucumber scenarios | PASS
 lend-acceptance-tests:jacocoTestCoverageVerification | LINE 86.81% (579/667 >= 85%, zero exclusions) | PASS
 
 [elms-119-java25-boot421-modernization]
-ELMS-119-LOCKED-TEST | src/test/java/com/loanmanagement/governance/Elms119DepUpgradesLockedTest.java (chmod 444, sha256 75435e84d56335acec4e38b99e71f9fd48e4d2551853245fac9af51ea149d2bd) | LOCKED
+ELMS-119-LOCKED-TEST | src/test/java/com/loanmanagement/governance/Elms119DepUpgradesLockedTest.java (chmod 444, sha256 75435e84d56335acec4e38b99e71f9fd48e4d2551853245fac9af51ea149d2bd, 3/3 tests) | PASS
 ELMS-119-BUNDLE-COVERAGE | 5/5 testable modules >= 85% (min 86.81%, bundle 88.53% 4847/5475) | PASS
+ELMS-163-PR26-REWORK | Rebased onto main (91ae106), CI Java 25 LTS & self-contained coverage summary, Testcontainers 2.0.5 aligned | PASS

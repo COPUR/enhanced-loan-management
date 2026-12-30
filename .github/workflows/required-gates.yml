@@ -23,11 +23,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Java 21
+      - name: Set up Java 25
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -93,11 +93,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Java 21
+      - name: Set up Java 25
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -181,14 +181,18 @@ jobs:
 
       - name: Publish coverage summary
         if: always()
-        uses: COPUR/fintechbankx-platform-delivery-iac-cicd-templates/.github/actions/coverage-summary@7835fb2ebd4f2aeeb504bab5620335520cb4c210
-        with:
-          title: "Enhanced Loan Management — Coverage Summary"
-          search-root: "."
-          summary-json-path: "build/reports/coverage-summary.json"
-          min-coverage: ${{ steps.module_tests.outputs.has_modules == 'true' && '85' || '' }}
-          fail-on-missing: ${{ steps.module_tests.outputs.has_modules == 'true' && 'true' || 'false' }}
-          write-step-summary: "true"
+        shell: bash
+        env:
+          SUMMARY_TITLE: "Enhanced Loan Management — Coverage Summary"
+          SEARCH_ROOT: "."
+          SUMMARY_JSON_PATH: "build/reports/coverage-summary.json"
+          MIN_COVERAGE: ${{ steps.module_tests.outputs.has_modules == 'true' && '85' || '' }}
+          FAIL_ON_MISSING: ${{ steps.module_tests.outputs.has_modules == 'true' && 'true' || 'false' }}
+          WRITE_STEP_SUMMARY: "true"
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+        run: node scripts/ci/coverage_summary.mjs
 
       - name: OpenAPI contract lint and guards (changed specs only)
         env:
@@ -387,11 +391,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Java 21
+      - name: Set up Java 25
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -462,11 +466,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Java 21
+      - name: Set up Java 25
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
