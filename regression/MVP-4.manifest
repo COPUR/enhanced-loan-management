@@ -55,6 +55,10 @@ ADM-G-OAPI-3 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contr
 UI-TYPECHECK | npm --prefix ui run typecheck (tsc --noEmit) | PASS
 UI-OPENAPI-CONTRACT | ui/tests/openapi-contract.test.mjs (4/4 tests) | PASS
 CI-WORKFLOW-RUNNERS | scripts/ci/test/workflow-runners.test.mjs (3/3 tests) | PASS
+CI-RUNNER-VISIBILITY | scripts/ci/test/ci-runner-visibility.test.mjs (5/5 tests, locked sha256 4fe35d11904f347152073443ac872464843186ff7095f4b07e20f9ea75491f4d) | PASS
+ELMS-168-S1 | ci_runner_by_repository_visibility.feature :: Public repository routes guardrail and required-gate jobs to free ubuntu-latest (@lend @UC-LN-01 @adm-g @p0 @regression @mvp-v0.4) | PASS
+ELMS-168-S2 | ci_runner_by_repository_visibility.feature :: Private repository restores free self-hosted runners without changing variables or registrations (@lend @UC-LN-01 @adm-g @p0 @regression @mvp-v0.4) | PASS
+ELMS-168-S3 | ci_runner_by_repository_visibility.feature :: Existing quality gates are preserved and no hard-coded self-hosted runner remains (@lend @UC-LN-01 @adm-g @p0 @regression @mvp-v0.4) | PASS
 
 [gradle-cumulative-modules-and-jacoco-85]
 loan-marketplace:LoanMarketplaceServiceTest | 6/6 tests | PASS
