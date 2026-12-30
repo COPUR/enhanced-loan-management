@@ -47,6 +47,8 @@ LN-J4-BNPL-S3 | 07_ln_j4_bnpl_collect.feature :: BNPL rules are enforced - #1.1 
 LN-J4-BNPL-S4 | 07_ln_j4_bnpl_collect.feature :: BNPL rules are enforced - #1.2 (@mvp4 @LN-J4-BNPL @p0 @regression @mvp-v0.4) | PASS
 LN-J4-BNPL-S5 | 07_ln_j4_bnpl_collect.feature :: A declined card puts the instalment into dunning and keeps the limit (@mvp4 @LN-J4-BNPL @p0 @e2e @mvp-v0.4) | PASS
 LN-J4-BNPL-S6 | 07_ln_j4_bnpl_collect.feature :: A dunning retry with a valid card collects the instalment once (@mvp4 @LN-J4-BNPL @p1 @regression @mvp-v0.4) | PASS
+ELMS-182-S1 | loan_disbursement_idempotency_guard_followup_3.feature :: The service provides auditable state transitions for Loan disbursement idempotency guard and ledger reconciliation (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
+ELMS-182-S2 | loan_disbursement_idempotency_guard_followup_3.feature :: Duplicate disbursement request with same idempotency key returns original receipt without double payout (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
 ADM-G-OAPI-1 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - wallet-ledger-v1.yaml (@adm-g @mvp-v0.1) | PASS
 ADM-G-OAPI-2 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - loan-marketplace-v1.yaml (@adm-g @mvp-v0.1) | PASS
 ADM-G-OAPI-3 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - credit-compliance-underwriting-v1.yaml (@adm-g @mvp-v0.1) | PASS
@@ -77,7 +79,9 @@ lending-runtime:RuntimeHealthControllerTest | 2/2 tests | PASS
 lending-runtime:ApiIntegrationRegressionTest | 4/4 tests (OIDC/DPoP/RBAC 403-vs-200) | PASS
 lending-runtime:CacheRegressionTest | 4/4 tests (Testcontainers Redis 8.6) | PASS
 lending-runtime:DatabaseRegressionTest | 4/4 tests (Testcontainers PostgreSQL 17) | PASS
-lending-runtime:jacocoTestCoverageVerification | LINE 89.56% (1416/1581 >= 85%, zero exclusions) | PASS
+lending-runtime:LoanDisbursementAuditTrailLockedTest | 6/6 tests (ELMS-182 locked sha256 7961c221, 0444 byte-identical) | PASS
+lending-runtime:LoanDisbursementAuditPostgresRlsAndEdgeTest | 2/2 tests (Testcontainers PostgreSQL 17 FORCE RLS, append-only trigger & edge guards) | PASS
+lending-runtime:jacocoTestCoverageVerification | LINE 91.10% (1729/1898 >= 85%; disbursement.audit 98.74% 313/317) | PASS
 lend-acceptance-tests:LendAcceptanceUnitAndArchTest | 3/3 tests | PASS
-lend-acceptance-tests:LendAcceptanceSuiteTest | 33/33 active Cucumber scenarios | PASS
-lend-acceptance-tests:jacocoTestCoverageVerification | LINE 87.71% (564/643 >= 85%, zero exclusions) | PASS
+lend-acceptance-tests:LendAcceptanceSuiteTest | 35/35 active Cucumber scenarios (incl. ELMS-182 disbursement audit trail) | PASS
+lend-acceptance-tests:jacocoTestCoverageVerification | LINE 87.71% (564/643 >= 85%; bundle 89.85% 5162/5745) | PASS

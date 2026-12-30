@@ -33,7 +33,8 @@ bootJar {
 }
 
 jar {
-    enabled = false
+    enabled = true
+    archiveClassifier = 'plain'
 }
 
 tasks.named('processResources', Copy) {

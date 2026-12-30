@@ -1,0 +1,187 @@
+package com.loanmanagement.acceptance.steps;
+
+import com.loanmanagement.runtime.disbursement.audit.AuditChainVerificationReport;
+import com.loanmanagement.runtime.disbursement.audit.AuditOutcomeStatus;
+import com.loanmanagement.runtime.disbursement.audit.AuditTransitionType;
+import com.loanmanagement.runtime.disbursement.audit.DisbursementAuditConflictException;
+import com.loanmanagement.runtime.disbursement.audit.DisbursementAuditEntry;
+import com.loanmanagement.runtime.disbursement.audit.DisbursementAuditLedgerState;
+import com.loanmanagement.runtime.disbursement.audit.DisbursementAuditOutboxEvent;
+import com.loanmanagement.runtime.disbursement.audit.DisbursementAuditReceipt;
+import com.loanmanagement.runtime.disbursement.audit.DisbursementAuditRequest;
+import com.loanmanagement.runtime.disbursement.audit.DisbursementAuditTrailService;
+import com.loanmanagement.runtime.disbursement.audit.InMemoryDisbursementAuditStore;
+import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
+
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Executable Cucumber step definitions for ELMS-182:
+ * Loan disbursement idempotency guard and ledger reconciliation: audit trail (follow-up 3).
+ */
+public class Elms182DisbursementAuditTrailSteps {
+
+    private static final UUID TENANT_A = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-30T14:00:00Z"), ZoneOffset.UTC);
+
+    private InMemoryDisbursementAuditStore store;
+    private DisbursementAuditTrailService service;
+    private UUID loanId;
+    private DisbursementAuditReceipt firstReceipt;
+    private DisbursementAuditReceipt replayReceipt;
+    private DisbursementAuditRequest conflictingRequest;
+    private Exception capturedException;
+
+    @Given("the LEND service domain follows choreography reference {string}")
+    public void theLendServiceDomainFollowsChoreographyReference(String choreographyPath) {
+        Path resolved = resolveRepoPath(choreographyPath);
+        assertThat(resolved).exists();
+
+        store = new InMemoryDisbursementAuditStore();
+        service = new DisbursementAuditTrailService(store, FIXED_CLOCK);
+        loanId = UUID.randomUUID();
+        firstReceipt = null;
+        replayReceipt = null;
+        capturedException = null;
+
+        store.seedLoan(new DisbursementAuditLedgerState(
+                TENANT_A,
+                loanId,
+                new BigDecimal("30000.00"),
+                "AED",
+                false,
+                0L,
+                0L,
+                DisbursementAuditEntry.GENESIS_HASH
+        ));
+    }
+
+    @When("a valid domain request for {string} is processed")
+    public void aValidDomainRequestForIsProcessed(String cardId) {
+        assertThat(cardId).isEqualTo("ELMS-182");
+        DisbursementAuditRequest request = new DisbursementAuditRequest(
+                TENANT_A,
+                loanId,
+                "idem-cucumber-elms-182-001",
+                new BigDecimal("30000.00"),
+                "AED",
+                "owner",
+                "corr-cucumber-elms-182-001",
+                0L
+        );
+        firstReceipt = service.recordAndExecuteDisbursement(request);
+        replayReceipt = service.recordAndExecuteDisbursement(request);
+    }
+
+    @Then("the operation completes atomically and records an auditable outcome")
+    public void theOperationCompletesAtomicallyAndRecordsAnAuditableOutcome() {
+        assertThat(firstReceipt).isNotNull();
+        assertThat(firstReceipt.replayed()).isFalse();
+        assertThat(firstReceipt.auditEntry().sequenceNumber()).isEqualTo(1L);
+        assertThat(firstReceipt.auditEntry().transitionType()).isEqualTo(AuditTransitionType.DISBURSEMENT_EXECUTED);
+        assertThat(firstReceipt.auditEntry().outcome()).isEqualTo(AuditOutcomeStatus.ACCEPTED);
+        assertThat(firstReceipt.outboxEvent().eventType()).isEqualTo(DisbursementAuditOutboxEvent.EVENT_TYPE);
+
+        assertThat(replayReceipt).isNotNull();
+        assertThat(replayReceipt.replayed()).isTrue();
+        assertThat(replayReceipt.disbursementId()).isEqualTo(firstReceipt.disbursementId());
+        assertThat(replayReceipt.auditEntry().sequenceNumber()).isEqualTo(2L);
+        assertThat(replayReceipt.auditEntry().transitionType()).isEqualTo(AuditTransitionType.DISBURSEMENT_REPLAYED);
+        assertThat(replayReceipt.auditEntry().previousHash()).isEqualTo(firstReceipt.auditEntry().entryHash());
+
+        assertThat(store.findAuditTrail(TENANT_A, loanId)).hasSize(2);
+        assertThat(store.findOutboxEvents(TENANT_A)).hasSize(2);
+
+        AuditChainVerificationReport report = service.verifyAuditTrailAndReconcile(TENANT_A, loanId);
+        assertThat(report.chainIntact()).isTrue();
+        assertThat(report.reconciled()).isTrue();
+        assertThat(report.variance()).isEqualByComparingTo("0.00");
+    }
+
+    @Given("a malformed or out-of-policy request for {string}")
+    public void aMalformedOrOutOfPolicyRequestFor(String cardId) {
+        assertThat(cardId).isEqualTo("ELMS-182");
+        store = new InMemoryDisbursementAuditStore();
+        service = new DisbursementAuditTrailService(store, FIXED_CLOCK);
+        loanId = UUID.randomUUID();
+        capturedException = null;
+
+        store.seedLoan(new DisbursementAuditLedgerState(
+                TENANT_A,
+                loanId,
+                new BigDecimal("12000.00"),
+                "AED",
+                false,
+                0L,
+                0L,
+                DisbursementAuditEntry.GENESIS_HASH
+        ));
+
+        service.recordAndExecuteDisbursement(new DisbursementAuditRequest(
+                TENANT_A,
+                loanId,
+                "idem-cucumber-elms-182-guard",
+                new BigDecimal("12000.00"),
+                "AED",
+                "owner",
+                "corr-legit",
+                0L
+        ));
+
+        conflictingRequest = new DisbursementAuditRequest(
+                TENANT_A,
+                loanId,
+                "idem-cucumber-elms-182-guard",
+                new BigDecimal("12500.00"),
+                "AED",
+                "owner",
+                "corr-tampered",
+                0L
+        );
+    }
+
+    @When("the LEND domain validates the request")
+    public void theLendDomainValidatesTheRequest() {
+        try {
+            service.recordAndExecuteDisbursement(conflictingRequest);
+        } catch (Exception ex) {
+            capturedException = ex;
+        }
+    }
+
+    @Then("it fails closed with an explicit error and zero state corruption")
+    public void itFailsClosedWithAnExplicitErrorAndZeroStateCorruption() {
+        assertThat(capturedException)
+                .isInstanceOf(DisbursementAuditConflictException.class)
+                .hasMessageContaining("idem-cucumber-elms-182-guard");
+
+        assertThat(store.findAuditTrail(TENANT_A, loanId)).hasSize(1);
+        assertThat(store.findOutboxEvents(TENANT_A)).hasSize(1);
+
+        AuditChainVerificationReport report = service.verifyAuditTrailAndReconcile(TENANT_A, loanId);
+        assertThat(report.chainIntact()).isTrue();
+        assertThat(report.reconciled()).isTrue();
+        assertThat(report.variance()).isEqualByComparingTo("0.00");
+    }
+
+    private static Path resolveRepoPath(String relativePath) {
+        for (Path root : List.of(Path.of("."), Path.of(".."), Path.of("../.."))) {
+            Path candidate = root.resolve(relativePath).normalize();
+            if (Files.exists(candidate)) {
+                return candidate;
+            }
+        }
+        return Path.of(relativePath);
+    }
+}
