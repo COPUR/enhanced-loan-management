@@ -2,21 +2,18 @@
 # Enterprise Loan Management System - User Acceptance Testing
 # Using Standalone Application Approach
 
-FROM openjdk:21-jdk-slim AS uat-banking-app
+FROM eclipse-temurin:25-jdk-alpine@sha256:22edbb1021420ae6e248519d1af07577742314d67d4c60fcbb2e285b7e47fa78 AS uat-banking-app
 
 # Security: Create non-root user
-RUN groupadd --gid 10001 banking && \
-    useradd --uid 10001 --gid banking --shell /bin/bash --create-home banking
+RUN addgroup -g 10001 -S banking && \
+    adduser -u 10001 -S -G banking -h /app -s /bin/sh banking
 
 # Install minimal required packages
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
+RUN apk add --no-cache \
         curl \
         wget \
         ca-certificates && \
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/* && \
-    rm -rf /tmp/* /var/tmp/*
+    update-ca-certificates
 
 # Security Labels and Metadata
 LABEL maintainer="Enterprise Banking Security Team" \
@@ -47,7 +44,6 @@ ENV JAVA_OPTS="-server \
     -Duser.timezone=UTC \
     -Djdk.tls.rejectClientInitiatedRenegotiation=true \
     -Djdk.tls.ephemeralDHKeySize=2048 \
-    --enable-preview \
     --add-opens java.base/java.lang=ALL-UNNAMED"
 
 # UAT Environment Configuration

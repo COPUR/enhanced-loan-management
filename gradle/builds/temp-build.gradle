@@ -1,18 +1,18 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '3.3.6'
+    id 'org.springframework.boot' version '3.5.16'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 
 group = 'com.bank'
 version = '1.0.0'
-sourceCompatibility = '21'
-targetCompatibility = '21'
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(25)
     }
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 springBoot {
@@ -35,7 +35,7 @@ repositories {
 }
 
 ext {
-    springBootVersion = '3.3.6'
+    springBootVersion = '3.5.16'
     httpclientVersion = '5.4.1'
     httpcoreVersion = '5.3.1'
 }

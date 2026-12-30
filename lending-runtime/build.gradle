@@ -23,9 +23,9 @@ dependencies {
 
     testImplementation 'org.springframework.security:spring-security-test'
     testImplementation 'com.h2database:h2'
-    testImplementation 'org.testcontainers:junit-jupiter:1.20.5'
-    testImplementation 'org.testcontainers:postgresql:1.20.5'
-    testImplementation 'org.testcontainers:kafka:1.20.5'
+    testImplementation 'org.testcontainers:junit-jupiter:1.21.4'
+    testImplementation 'org.testcontainers:postgresql:1.21.4'
+    testImplementation 'org.testcontainers:kafka:1.21.4'
 }
 
 bootJar {
@@ -44,7 +44,7 @@ tasks.named('processResources', Copy) {
 }
 
 jacoco {
-    toolVersion = '0.8.12'
+    toolVersion = '0.8.15'
 }
 
 jacocoTestReport {
