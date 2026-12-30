@@ -21,7 +21,10 @@ public class ScenarioContext {
     private String activeMandateId = "MND-LEND-MVP-01";
     private final Map<String, String> walletIdsByAlias = new HashMap<>();
     private final Map<String, String> offerIdsByBankAlias = new HashMap<>();
-    private final Map<String, String> bankAliasByOfferBankCode = new HashMap<>();
+    private final Map<String, String> bankAliasByOfferBankCode = new HashMap<>(Map.of(
+            "GARANTI", "bank-a",
+            "YAPI_KREDI", "bank-b",
+            "ISBANK", "bank-c"));
     private String lastOfferRequestId;
     private PreContractDisclosureResponse lastDisclosure;
     private String lastLoanId;

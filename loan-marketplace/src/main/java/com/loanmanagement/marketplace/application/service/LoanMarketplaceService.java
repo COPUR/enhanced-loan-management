@@ -10,6 +10,7 @@ import com.loanmanagement.marketplace.application.command.CreateOfferRequestComm
 import com.loanmanagement.marketplace.application.exception.ConsentRequiredException;
 import com.loanmanagement.marketplace.application.exception.DisclosureRequiredException;
 import com.loanmanagement.marketplace.application.exception.HumanApprovalRequiredException;
+import com.loanmanagement.marketplace.application.exception.OfferConflictException;
 import com.loanmanagement.marketplace.application.exception.OfferExpiredException;
 import com.loanmanagement.marketplace.application.exception.OfferNotFoundException;
 import com.loanmanagement.marketplace.application.exception.OfferSessionNotFoundException;
@@ -396,7 +397,7 @@ public class LoanMarketplaceService {
         }
 
         if (session.getStatus() != OfferRequestStatus.OPEN || candidateOffer.getStatus() != OfferStatus.ACTIVE) {
-            throw new IllegalStateException("Offer is not eligible for acceptance: " + offerId);
+            throw new OfferConflictException("Offer is not eligible for acceptance: " + offerId);
         }
 
         disclosurePort.verifyDisclosurePresent(

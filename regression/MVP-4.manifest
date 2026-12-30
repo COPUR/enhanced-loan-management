@@ -61,7 +61,7 @@ loan-marketplace:LoanMarketplaceServiceTest | 6/6 tests | PASS
 loan-marketplace:LoanMarketplaceContractsAndArchTest | 4/4 tests | PASS
 loan-marketplace:LoanMarketplaceDomainTest | 3/3 tests | PASS
 loan-marketplace:LoanMarketplaceControllerAndAdaptersTest | 4/4 tests | PASS
-loan-marketplace:jacocoTestCoverageVerification | LINE 91.36% (1005/1100 >= 85%) | PASS
+loan-marketplace:jacocoTestCoverageVerification | LINE 91.48% (1009/1103 >= 85%) | PASS
 merchant-bnpl:MerchantBnplServiceTest | 7/7 tests | PASS
 merchant-bnpl:MerchantBnplContractsAndArchTest | 3/3 tests | PASS
 merchant-bnpl:MerchantBnplDomainTest | 3/3 tests | PASS
@@ -79,5 +79,27 @@ lending-runtime:CacheRegressionTest | 4/4 tests (Testcontainers Redis 8.6) | PAS
 lending-runtime:DatabaseRegressionTest | 4/4 tests (Testcontainers PostgreSQL 17) | PASS
 lending-runtime:jacocoTestCoverageVerification | LINE 89.56% (1416/1581 >= 85%, zero exclusions) | PASS
 lend-acceptance-tests:LendAcceptanceUnitAndArchTest | 3/3 tests | PASS
-lend-acceptance-tests:LendAcceptanceSuiteTest | 33/33 active Cucumber scenarios | PASS
-lend-acceptance-tests:jacocoTestCoverageVerification | LINE 87.71% (564/643 >= 85%, zero exclusions) | PASS
+lend-acceptance-tests:LendAdmCumulativeLockedTest | 5/5 locked governance assertions (sha256 b0819c5d13e815c1e2699110b3ee039084f31fa80e9fd0ab5c222df3ce6e3aae) | PASS
+lend-acceptance-tests:LendAdmCumulativeBehaviourLockedTest | 2/2 locked behavioural assertions (sha256 49932d7cf1469230b86c3aa2bc7e5ba993c86e2065b5d763fe4a3ddb32fe5c62) | PASS
+lend-acceptance-tests:AdmCumulativeStepsUnitTest | 5/5 unit contract assertions (AsyncAPI 3.0 schema, OpenAPI schema+op breaking changes, resilient outbox outage/flush, >=47/0-skip report check) | PASS
+lend-acceptance-tests:LendAcceptanceSuiteTest | 47/47 active Cucumber scenarios (17 @adm-*, zero ADM exclusions, zero skips) | PASS
+lend-acceptance-tests:jacocoTestCoverageVerification | LINE 88.21% (591/670 >= 85%, zero exclusions) | PASS
+
+[elms-123-adm-cumulative-no-skips]
+src/test/resources/features/lend/adm/01_adm_b_c_business_and_information.feature :: Only one loan offer can be accepted per request | PASS
+src/test/resources/features/lend/adm/01_adm_b_c_business_and_information.feature :: A BNPL purchase reduces the available limit | PASS
+src/test/resources/features/lend/adm/01_adm_b_c_business_and_information.feature :: Wallet events use the CloudEvents envelope | PASS
+src/test/resources/features/lend/adm/01_adm_b_c_business_and_information.feature :: Card and identity data are masked in LEND logs and events | PASS
+src/test/resources/features/lend/adm/01_adm_b_c_business_and_information.feature :: The shopper sees the full cost of every offer before choosing | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: LEND wallet reads meet the 300 ms p95 objective | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: An accepted loan offer survives a broker outage | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: The LEND wallet journey is traceable and leaks no secrets | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: LEND providers conform to their published OpenAPI contracts #1 | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: LEND providers conform to their published OpenAPI contracts #2 | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: LEND providers conform to their published OpenAPI contracts #3 | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: LEND events conform to their published AsyncAPI contracts #1 | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: LEND events conform to their published AsyncAPI contracts #2 | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: LEND events conform to their published AsyncAPI contracts #3 | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: The wallet ledger contract stays backward compatible | PASS
+src/test/resources/features/lend/adm/02_adm_d_g_technology_and_governance.feature :: Wallet and loan journeys stay inside the product family | PASS
+src/test/resources/features/lend/adm/17_lend_adm_cumulative_no_skips.feature :: Cumulative LEND ADM acceptance suite executes with zero exclusions | PASS

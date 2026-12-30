@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     name: ci/build
-    runs-on: [self-hosted, linux, copur-free]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux","copur-free"]') || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -86,7 +86,7 @@ jobs:
 
   test:
     name: ci/test
-    runs-on: [self-hosted, linux, copur-free]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux","copur-free"]') || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -299,7 +299,7 @@ jobs:
 
   security:
     name: ci/security
-    runs-on: [self-hosted, linux, copur-free]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux","copur-free"]') || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -380,7 +380,7 @@ jobs:
   regression:
     name: ci/regression
     needs: [test]
-    runs-on: [self-hosted, linux, copur-free]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux","copur-free"]') || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -418,11 +418,12 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx640m -Xms192m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lending-runtime:test --tests 'com.loanmanagement.runtime.regression.*' --rerun-tasks
 
-      - name: Run full @mvp/@mvp2/@mvp3/@mvp4 cumulative + v0.1 ADM-G acceptance suite and JaCoCo >= 85%
+      - name: Run full @lend cumulative acceptance suite (zero ADM exclusions) and JaCoCo >= 85%
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx640m -Xms192m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='(@mvp or @mvp2 or @mvp3 or @mvp4) and (not (@adm-prelim or @adm-a or @adm-b or @adm-c or @adm-d or @adm-e or @adm-f or @adm-g or @adm-h) or (@adm-g and @mvp-v0.1))'
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx640m -Xms192m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='@lend'
+          python3 scripts/ci/check-cucumber-no-skips.py target/cucumber.json
 
       - name: Score LEND shippability report
         if: always()
@@ -455,7 +456,7 @@ jobs:
   cumulative-regression:
     name: ci/cumulative-regression
     needs: [regression]
-    runs-on: [self-hosted, linux, copur-free]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","linux","copur-free"]') || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -520,8 +521,9 @@ jobs:
           npm --prefix ui run test:contract
           node --test scripts/ci/test/workflow-runners.test.mjs
 
-      - name: Run cumulative @mvp or @mvp2 or @mvp3 or @mvp4 acceptance journeys
+      - name: Run cumulative @lend acceptance journeys (zero ADM exclusions)
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx640m -Xms192m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='(@mvp or @mvp2 or @mvp3 or @mvp4) and (not (@adm-prelim or @adm-a or @adm-b or @adm-c or @adm-d or @adm-e or @adm-f or @adm-g or @adm-h) or (@adm-g and @mvp-v0.1))'
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx640m -Xms192m -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false :lend-acceptance-tests:check --rerun-tasks -Dcucumber.filter.tags='@lend'
+          python3 scripts/ci/check-cucumber-no-skips.py target/cucumber.json
