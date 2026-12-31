@@ -22,6 +22,10 @@ public class LendingRuntimeProperties {
     private long tokenTtlSeconds = 600;
     private String kafkaTopic = "lend.events.v1";
     private boolean dryRun = true;
+    private boolean ddhMultiWalletEnabled = true;
+    private int ddhMaxWalletsPerHolder = 5;
+    private int ddhMaxQueriesBudget = 3;
+    private int ddhMaxLatencyBudgetMs = 25;
 
     @PostConstruct
     public void validateGuardrails() {
@@ -32,6 +36,12 @@ public class LendingRuntimeProperties {
                 throw new IllegalStateException(
                         "AUTH_MODE=local-issuer is forbidden in production on non-loopback origin: " + publicBaseUrl);
             }
+        }
+        if (ddhMaxWalletsPerHolder < 1 || ddhMaxWalletsPerHolder > 20) {
+            throw new IllegalStateException("ddhMaxWalletsPerHolder must be between 1 and 20");
+        }
+        if (ddhMaxQueriesBudget < 1 || ddhMaxQueriesBudget > 5 || ddhMaxLatencyBudgetMs < 1 || ddhMaxLatencyBudgetMs > 50) {
+            throw new IllegalStateException("DDH I/O budgets out of policy bounds");
         }
     }
 
@@ -113,5 +123,37 @@ public class LendingRuntimeProperties {
 
     public void setDryRun(boolean dryRun) {
         this.dryRun = dryRun;
+    }
+
+    public boolean isDdhMultiWalletEnabled() {
+        return ddhMultiWalletEnabled;
+    }
+
+    public void setDdhMultiWalletEnabled(boolean ddhMultiWalletEnabled) {
+        this.ddhMultiWalletEnabled = ddhMultiWalletEnabled;
+    }
+
+    public int getDdhMaxWalletsPerHolder() {
+        return ddhMaxWalletsPerHolder;
+    }
+
+    public void setDdhMaxWalletsPerHolder(int ddhMaxWalletsPerHolder) {
+        this.ddhMaxWalletsPerHolder = ddhMaxWalletsPerHolder;
+    }
+
+    public int getDdhMaxQueriesBudget() {
+        return ddhMaxQueriesBudget;
+    }
+
+    public void setDdhMaxQueriesBudget(int ddhMaxQueriesBudget) {
+        this.ddhMaxQueriesBudget = ddhMaxQueriesBudget;
+    }
+
+    public int getDdhMaxLatencyBudgetMs() {
+        return ddhMaxLatencyBudgetMs;
+    }
+
+    public void setDdhMaxLatencyBudgetMs(int ddhMaxLatencyBudgetMs) {
+        this.ddhMaxLatencyBudgetMs = ddhMaxLatencyBudgetMs;
     }
 }

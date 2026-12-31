@@ -476,6 +476,260 @@ paths:
         '422':
           $ref: '#/components/responses/ProblemResponse'
 
+  /api/v1/lend/ddh/holders/{holderId}/wallets:
+    get:
+      operationId: listDdhHolderWallets
+      summary: List all Digital Dirham wallets belonging to an eligible holder (ELMS-70)
+      security:
+        - FAPI2_DPoP: [lend.wallet.read]
+      parameters:
+        - name: holderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: List of Digital Dirham wallets owned by the holder
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhHolderWalletListResponse'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+    post:
+      operationId: openDdhHolderWallet
+      summary: Open an intermediated Digital Dirham wallet for an eligible holder with access restriction checks (ELMS-70)
+      security:
+        - FAPI2_DPoP: [lend.wallet.write]
+      parameters:
+        - name: holderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenDdhWalletRequest'
+      responses:
+        '200':
+          description: Idempotent replay of Digital Dirham wallet creation receipt
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhWalletReceiptView'
+        '201':
+          description: Digital Dirham wallet opened and booked
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhWalletReceiptView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/lend/ddh/holders/{holderId}/wallets/{walletId}/credits:
+    post:
+      operationId: creditDdhHolderWallet
+      summary: Credit Digital Dirham funds enforcing collective holding limits across all of a holder's wallets (ELMS-70)
+      security:
+        - FAPI2_DPoP: [lend.wallet.write]
+      parameters:
+        - name: holderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: walletId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditDdhWalletRequest'
+      responses:
+        '200':
+          description: Digital Dirham wallet credited within collective holding limit
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhWalletReceiptView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/lend/ddh/holders/{holderId}/wallets/{walletId}/reversals:
+    post:
+      operationId: reverseDdhHolderWallet
+      summary: Reverse or close a Digital Dirham wallet and restore collective holding headroom (ELMS-70)
+      security:
+        - FAPI2_DPoP: [lend.wallet.write]
+      parameters:
+        - name: holderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: walletId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReverseDdhWalletRequest'
+      responses:
+        '200':
+          description: Digital Dirham wallet reversed and headroom restored
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhWalletReceiptView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/lend/ddh/holders/{holderId}/collective-limit-check:
+    get:
+      operationId: checkDdhCollectiveHoldingLimit
+      summary: Evaluate collective Digital Dirham holding limit across all of a holder's active wallets (ELMS-70)
+      security:
+        - FAPI2_DPoP: [lend.wallet.read]
+      parameters:
+        - name: holderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: requestedAmount
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: 0
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: Collective Digital Dirham limit decision across all active wallets of the holder
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhCollectiveLimitCheckView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+
 components:
   securitySchemes:
     FAPI2_DPoP:
@@ -487,6 +741,12 @@ components:
           scopes:
             lend.dashboard.read: Read Wallet & Lending KPIs, metrics, wallets, loans, and HITL offer queue
             lend.hitl.write: Submit explicit human credit-offer acceptance or rejection decisions
+            lend.wallet.read: Read Digital Dirham holder wallets and collective holding limit checks
+            lend.wallet.write: Open, credit, and reverse Digital Dirham holder wallets
+            lend.loan.write: Submit loan repayment and early payoff commands
+            lend.bnpl.read: Read BNPL purchases and instalment dunning schedules
+            lend.bnpl.write: Update BNPL funding sources
+            lend.bnpl.collect: Trigger BNPL dunning collection retries
   parameters:
     AuthorizationHeader:
       name: Authorization
@@ -1248,3 +1508,266 @@ components:
           type: string
         code:
           type: string
+        collectiveBalance:
+          type: string
+        collectiveLimit:
+          type: string
+        excessAmount:
+          type: string
+
+    OpenDdhWalletRequest:
+      type: object
+      additionalProperties: false
+      required: [holderType, kycVerified, intermediaryCode, walletLabel, currency]
+      properties:
+        holderType:
+          type: string
+        kycVerified:
+          type: boolean
+        intermediaryCode:
+          type: string
+          pattern: '^[A-Z0-9_-]{3,48}$'
+        walletLabel:
+          type: string
+          minLength: 2
+          maxLength: 80
+        currency:
+          type: string
+          enum: [AED]
+
+    CreditDdhWalletRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, currency, expectedVersion]
+      properties:
+        amount:
+          type: number
+          exclusiveMinimum: 0
+        currency:
+          type: string
+          enum: [AED]
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+
+    ReverseDdhWalletRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, reasonCode]
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        reasonCode:
+          type: string
+          pattern: '^[A-Za-z0-9._:-]{4,128}$'
+
+    DdhWalletRecordView:
+      type: object
+      additionalProperties: false
+      required: [tenantId, walletId, holderId, holderType, intermediaryCode, walletLabel, currency, balance, status, version, createdAt, updatedAt]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        walletId:
+          type: string
+          format: uuid
+        holderId:
+          type: string
+          format: uuid
+        holderType:
+          type: string
+          enum: [RESIDENT_INDIVIDUAL, UAE_CORPORATE, TOURIST_VISITOR, GOVERNMENT_ENTITY]
+        intermediaryCode:
+          type: string
+        walletLabel:
+          type: string
+        currency:
+          type: string
+          enum: [AED]
+        balance:
+          type: number
+          minimum: 0
+        status:
+          type: string
+          enum: [INITIATED, BOOKED, SETTLED, REVERSED]
+        version:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DdhCollectiveHolderSummaryView:
+      type: object
+      additionalProperties: false
+      required: [tenantId, holderId, holderType, activeWalletCount, maxAllowedWallets, collectiveBalance, collectiveHoldingLimit, remainingHeadroom, currency]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        holderId:
+          type: string
+          format: uuid
+        holderType:
+          type: string
+          enum: [RESIDENT_INDIVIDUAL, UAE_CORPORATE, TOURIST_VISITOR, GOVERNMENT_ENTITY]
+        activeWalletCount:
+          type: integer
+          minimum: 0
+        maxAllowedWallets:
+          type: integer
+          minimum: 1
+        collectiveBalance:
+          type: number
+          minimum: 0
+        collectiveHoldingLimit:
+          type: number
+          minimum: 0
+        remainingHeadroom:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          enum: [AED]
+
+    DdhWalletAuditEntryView:
+      type: object
+      additionalProperties: false
+      required: [tenantId, entryId, holderId, walletId, sequenceNumber, action, fromStatus, toStatus, deltaAmount, collectiveBalanceAfter, actorRole, correlationId, previousHash, entryHash, recordedAt]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        entryId:
+          type: string
+          format: uuid
+        holderId:
+          type: string
+          format: uuid
+        walletId:
+          type: string
+          format: uuid
+        sequenceNumber:
+          type: integer
+          format: int64
+        action:
+          type: string
+          enum: [INITIATE_OPEN, EXECUTE_CREDIT, CONTROL_REVERSE, RETRIEVE_LIMIT_CHECK]
+        fromStatus:
+          type: string
+          enum: [INITIATED, BOOKED, SETTLED, REVERSED]
+        toStatus:
+          type: string
+          enum: [INITIATED, BOOKED, SETTLED, REVERSED]
+        deltaAmount:
+          type: number
+        collectiveBalanceAfter:
+          type: number
+        actorRole:
+          type: string
+        correlationId:
+          type: string
+        previousHash:
+          type: string
+        entryHash:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+
+    DdhMultiWalletOutboxEventView:
+      type: object
+      additionalProperties: false
+      required: [tenantId, eventId, holderId, walletId, eventType, payloadJson, correlationId, occurredAt]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        holderId:
+          type: string
+          format: uuid
+        walletId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+        payloadJson:
+          type: string
+        correlationId:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+
+    DdhWalletReceiptView:
+      type: object
+      additionalProperties: false
+      required: [wallet, collectiveSummary, auditEntry, outboxEvent, replayed]
+      properties:
+        wallet:
+          $ref: '#/components/schemas/DdhWalletRecordView'
+        collectiveSummary:
+          $ref: '#/components/schemas/DdhCollectiveHolderSummaryView'
+        auditEntry:
+          $ref: '#/components/schemas/DdhWalletAuditEntryView'
+        outboxEvent:
+          $ref: '#/components/schemas/DdhMultiWalletOutboxEventView'
+        replayed:
+          type: boolean
+
+    DdhCollectiveLimitCheckView:
+      type: object
+      additionalProperties: false
+      required: [tenantId, holderId, holderType, activeWalletCount, collectiveBalance, requestedAmount, projectedBalance, collectiveLimit, remainingHeadroom, excessAmount, withinCollectiveLimit]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        holderId:
+          type: string
+          format: uuid
+        holderType:
+          type: string
+          enum: [RESIDENT_INDIVIDUAL, UAE_CORPORATE, TOURIST_VISITOR, GOVERNMENT_ENTITY]
+        activeWalletCount:
+          type: integer
+        collectiveBalance:
+          type: number
+        requestedAmount:
+          type: number
+        projectedBalance:
+          type: number
+        collectiveLimit:
+          type: number
+        remainingHeadroom:
+          type: number
+        excessAmount:
+          type: number
+        withinCollectiveLimit:
+          type: boolean
+
+    DdhHolderWalletListResponse:
+      type: object
+      additionalProperties: false
+      required: [holderId, totalCount, items]
+      properties:
+        holderId:
+          type: string
+          format: uuid
+        totalCount:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DdhWalletRecordView'

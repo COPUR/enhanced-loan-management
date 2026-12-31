@@ -60,6 +60,10 @@ lend:
     token-ttl-seconds: ${TOKEN_TTL_SECONDS:600}
     kafka-topic: ${LEND_KAFKA_TOPIC:lend.events.v1}
     dry-run: ${LEND_DRY_RUN:true}
+    ddh-multi-wallet-enabled: ${LEND_DDH_MULTI_WALLET_ENABLED:true}
+    ddh-max-wallets-per-holder: ${LEND_DDH_MAX_WALLETS_PER_HOLDER:5}
+    ddh-max-queries-budget: ${LEND_DDH_MAX_QUERIES_BUDGET:3}
+    ddh-max-latency-budget-ms: ${LEND_DDH_MAX_LATENCY_BUDGET_MS:25}
   marketplace:
     pre-limit-validity-days: ${LEND_MARKETPLACE_PRELIMIT_DAYS:15}
 
