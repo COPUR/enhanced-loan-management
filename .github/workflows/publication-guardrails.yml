@@ -173,7 +173,9 @@ jobs:
               const link = m[1];
               const p = link.split('#')[0];
               if (!p || /^https?:\/\//.test(p) || /^mailto:/.test(p) || p.startsWith('#')) continue;
-              const target = path.resolve(path.dirname(file), p);
+              let decoded = p;
+              try { decoded = decodeURIComponent(p); } catch (e) { decoded = p; }
+              const target = path.resolve(path.dirname(file), decoded);
               if (!fs.existsSync(target)) {
                 console.error(file + ': missing link target -> ' + link);
                 bad++;
