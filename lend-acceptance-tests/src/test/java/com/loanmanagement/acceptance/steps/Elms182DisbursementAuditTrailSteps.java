@@ -35,6 +35,8 @@ public class Elms182DisbursementAuditTrailSteps {
     private static final UUID TENANT_A = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-30T14:00:00Z"), ZoneOffset.UTC);
 
+    private final Elms142OriginationChoreographyScenarioHandler elms142Handler =
+            new Elms142OriginationChoreographyScenarioHandler();
     private final Elms185RepaymentAuditScenarioHandler elms185Handler = new Elms185RepaymentAuditScenarioHandler();
     private final Elms186DisbursementValidationScenarioHandler elms186Handler =
             new Elms186DisbursementValidationScenarioHandler();
@@ -76,6 +78,7 @@ public class Elms182DisbursementAuditTrailSteps {
                 0L,
                 DisbursementAuditEntry.GENESIS_HASH
         ));
+        elms142Handler.initValidScenario();
         elms185Handler.initValidScenario();
         elms186Handler.initValidScenario();
         elms188Handler.initValidScenario();
@@ -86,6 +89,10 @@ public class Elms182DisbursementAuditTrailSteps {
     @When("a valid domain request for {string} is processed")
     public void aValidDomainRequestForIsProcessed(String cardId) {
         activeCardId = cardId;
+        if ("ELMS-142".equals(cardId)) {
+            elms142Handler.processValidRequest();
+            return;
+        }
         if ("ELMS-185".equals(cardId)) {
             elms185Handler.processValidRequest();
             return;
@@ -123,6 +130,10 @@ public class Elms182DisbursementAuditTrailSteps {
 
     @Then("the operation completes atomically and records an auditable outcome")
     public void theOperationCompletesAtomicallyAndRecordsAnAuditableOutcome() {
+        if ("ELMS-142".equals(activeCardId)) {
+            elms142Handler.assertAtomicAuditableOutcome();
+            return;
+        }
         if ("ELMS-185".equals(activeCardId)) {
             elms185Handler.assertAtomicAuditableOutcome();
             return;
@@ -169,6 +180,10 @@ public class Elms182DisbursementAuditTrailSteps {
     @Given("a malformed or out-of-policy request for {string}")
     public void aMalformedOrOutOfPolicyRequestFor(String cardId) {
         activeCardId = cardId;
+        if ("ELMS-142".equals(cardId)) {
+            elms142Handler.initMalformedScenario();
+            return;
+        }
         if ("ELMS-185".equals(cardId)) {
             elms185Handler.initMalformedOverpaymentScenario();
             return;
@@ -231,6 +246,10 @@ public class Elms182DisbursementAuditTrailSteps {
 
     @When("the LEND domain validates the request")
     public void theLendDomainValidatesTheRequest() {
+        if ("ELMS-142".equals(activeCardId)) {
+            elms142Handler.validateMalformedRequest();
+            return;
+        }
         if ("ELMS-185".equals(activeCardId)) {
             elms185Handler.validateMalformedRequest();
             return;
@@ -260,6 +279,10 @@ public class Elms182DisbursementAuditTrailSteps {
 
     @Then("it fails closed with an explicit error and zero state corruption")
     public void itFailsClosedWithAnExplicitErrorAndZeroStateCorruption() {
+        if ("ELMS-142".equals(activeCardId)) {
+            elms142Handler.assertFailClosedZeroStateCorruption();
+            return;
+        }
         if ("ELMS-185".equals(activeCardId)) {
             elms185Handler.assertFailClosedZeroStateCorruption();
             return;
@@ -291,6 +314,24 @@ public class Elms182DisbursementAuditTrailSteps {
         assertThat(report.chainIntact()).isTrue();
         assertThat(report.reconciled()).isTrue();
         assertThat(report.variance()).isEqualByComparingTo("0.00");
+    }
+
+    @Given("the choreography increment for {string} was already applied")
+    public void theChoreographyIncrementForWasAlreadyApplied(String cardId) {
+        activeCardId = cardId;
+        assertThat(cardId).isEqualTo("ELMS-142");
+        elms142Handler.initIdempotencyScenario();
+    }
+
+    @When("the same {string} operation runs again")
+    public void theSameOperationRunsAgain(String cardId) {
+        assertThat(cardId).isEqualTo("ELMS-142");
+        elms142Handler.replayOperation();
+    }
+
+    @Then("the choreography result is unchanged and no duplicate record or outbox event is created")
+    public void theChoreographyResultIsUnchangedAndNoDuplicateRecordOrOutboxEventIsCreated() {
+        elms142Handler.assertIdempotentNoDuplicates();
     }
 
     private static Path resolveRepoPath(String relativePath) {
