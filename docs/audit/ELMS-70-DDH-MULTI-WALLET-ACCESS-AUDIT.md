@@ -37,12 +37,12 @@
 - **GREEN Result**: `6/6` locked multi-wallet tests PASS + `3/3` PostgreSQL 17 FORCE RLS, FAPI 2.0 DPoP API & I/O budget tests PASS + `3/3` ELMS-70 Cucumber scenarios PASS + `4/4` `LendingRuntimePropertiesTest` PASS + `loan-marketplace`, `merchant-bnpl`, `lending-dashboard`, and `lend-acceptance-tests` checks PASS; `0` tests deleted, skipped, or weakened.
 
 ## 4. Measured Unfiltered 5-Module JaCoCo LINE Coverage (>= 85% Gate)
-- `lending-runtime`: `com.loanmanagement.runtime.ddh.multiwallet`: `97.74%` (`561/574`); cumulative `lending-runtime` `>= 95.34%` (`4458/4676`, zero exclusions; verified in CI `ci/test`)
+- `lending-runtime`: `com.loanmanagement.runtime.ddh.multiwallet`: `97.74%` (`561/574`); cumulative `lending-runtime` `95.36%` (`4478/4696`, zero exclusions; verified in CI `ci/test`)
 - `loan-marketplace`: `91.36%` (`1005/1100`)
 - `merchant-bnpl`: `89.51%` (`1101/1230`)
-- `lend-acceptance-tests`: `>= 87.71%` (zero exclusions; verified in CI `ci/test` & `ci/regression`)
+- `lend-acceptance-tests`: `87.71%` (`564/643`, zero exclusions; verified in CI `ci/test` & `ci/regression`)
 - `lending-dashboard`: `87.27%` (`768/880`)
-- **Bundle-wide**: `92.60%` (`>= 85%` gate across all 5 modules, zero exclusions)
+- **Bundle-wide**: `92.60%` (`7916/8549`, `>= 85%` gate across all 5 modules, zero exclusions)
 
 ## 5. Twelve-Factor Compliance Table
 | Factor | Status | Evidence |

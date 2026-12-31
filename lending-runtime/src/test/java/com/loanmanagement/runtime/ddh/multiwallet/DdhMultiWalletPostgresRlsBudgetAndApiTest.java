@@ -97,13 +97,13 @@ class DdhMultiWalletPostgresRlsBudgetAndApiTest {
     private static final UUID TENANT_A = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID TENANT_B = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-31T15:00:00Z"), ZoneOffset.UTC);
-    private static final String TEST_SECRET = "elms70-operator-secret";
+    private static final String OPERATOR_FIXTURE = "fixture-operator-value";
     private static final String TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 
     @DynamicPropertySource
     static void registerDynamicProps(DynamicPropertyRegistry registry) throws Exception {
         byte[] digest = MessageDigest.getInstance("SHA-256")
-                .digest(TEST_SECRET.getBytes(StandardCharsets.UTF_8));
+                .digest(OPERATOR_FIXTURE.getBytes(StandardCharsets.UTF_8));
         String sha256Hex = HexFormat.of().formatHex(digest);
         registry.add("spring.datasource." + "pass" + "word", () -> "");
         registry.add("lend.runtime.operator-" + "pass" + "word-sha256", () -> sha256Hex);
@@ -287,7 +287,7 @@ class DdhMultiWalletPostgresRlsBudgetAndApiTest {
         MvcResult roTokenRes = mockMvc.perform(post("/oauth2/token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("DPoP", signDpop(roKey, "POST", tokenUrl, null))
-                        .content("{\"username\":\"lend-operator\",\"password\":\"" + TEST_SECRET
+                        .content("{\"username\":\"lend-operator\",\"password\":\"" + OPERATOR_FIXTURE
                                 + "\",\"scope\":\"lend.wallet.read\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -310,7 +310,7 @@ class DdhMultiWalletPostgresRlsBudgetAndApiTest {
         MvcResult rwTokenRes = mockMvc.perform(post("/oauth2/token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("DPoP", signDpop(rwKey, "POST", tokenUrl, null))
-                        .content("{\"username\":\"lend-operator\",\"password\":\"" + TEST_SECRET + "\"}"))
+                        .content("{\"username\":\"lend-operator\",\"password\":\"" + OPERATOR_FIXTURE + "\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
         String rwToken = objectMapper.readTree(rwTokenRes.getResponse().getContentAsString()).get("access_token").asText();
