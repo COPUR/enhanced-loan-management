@@ -191,6 +191,161 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lend/ddh/holders/{holderId}/wallets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all Digital Dirham wallets belonging to an eligible holder (ELMS-70) */
+        get: operations["listDdhHolderWallets"];
+        put?: never;
+        /** Open an intermediated Digital Dirham wallet for an eligible holder with access restriction checks (ELMS-70) */
+        post: operations["openDdhHolderWallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lend/ddh/holders/{holderId}/wallets/{walletId}/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Credit Digital Dirham funds enforcing collective holding limits across all of a holder's wallets (ELMS-70) */
+        post: operations["creditDdhHolderWallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lend/ddh/holders/{holderId}/wallets/{walletId}/reversals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reverse or close a Digital Dirham wallet and restore collective holding headroom (ELMS-70) */
+        post: operations["reverseDdhHolderWallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lend/ddh/holders/{holderId}/collective-limit-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluate collective Digital Dirham holding limit across all of a holder's active wallets (ELMS-70) */
+        get: operations["checkDdhCollectiveHoldingLimit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lend/ddh/symbol/format-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Format an ISO 4217 AED amount with the official CBUAE Dirham symbol (U+20C3) or AED fallback (ELMS-71) */
+        post: operations["formatOfficialDirhamAmountPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lend/ddh/symbol/wallets/{holderId}/{walletId}/display": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Render a Digital Dirham wallet balance and collective limits using the official Dirham symbol or AED fallback (ELMS-71) */
+        get: operations["renderDdhWalletOfficialDirhamDisplay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lend/ddh/symbol/holders/{holderId}/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List bounded Digital Dirham statements for a holder (ELMS-71) */
+        get: operations["listDdhDirhamStatements"];
+        put?: never;
+        /** Issue an auditable, idempotent Digital Dirham wallet statement with official Dirham symbol rendering (ELMS-71) */
+        post: operations["issueDdhDirhamStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lend/ddh/symbol/holders/{holderId}/statements/{statementId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve a Digital Dirham statement rendered for the caller's Dirham symbol capability (ELMS-71) */
+        get: operations["getDdhDirhamStatement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lend/ddh/symbol/holders/{holderId}/statements/{statementId}/voids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void a settled Digital Dirham statement (BIAN CONTROL_VOID -> REVERSED) with optimistic locking (ELMS-71) */
+        post: operations["voidDdhDirhamStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -480,6 +635,309 @@ export interface components {
             detail: string;
             instance?: string;
             code: string;
+            collectiveBalance?: string;
+            collectiveLimit?: string;
+            excessAmount?: string;
+        };
+        OpenDdhWalletRequest: {
+            holderType: string;
+            kycVerified: boolean;
+            intermediaryCode: string;
+            walletLabel: string;
+            /** @enum {string} */
+            currency: "AED";
+        };
+        CreditDdhWalletRequest: {
+            amount: number;
+            /** @enum {string} */
+            currency: "AED";
+            /** Format: int64 */
+            expectedVersion: number;
+        };
+        ReverseDdhWalletRequest: {
+            /** Format: int64 */
+            expectedVersion: number;
+            reasonCode: string;
+        };
+        DdhWalletRecordView: {
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            walletId: string;
+            /** Format: uuid */
+            holderId: string;
+            /** @enum {string} */
+            holderType: "RESIDENT_INDIVIDUAL" | "UAE_CORPORATE" | "TOURIST_VISITOR" | "GOVERNMENT_ENTITY";
+            intermediaryCode: string;
+            walletLabel: string;
+            /** @enum {string} */
+            currency: "AED";
+            balance: number;
+            /** @enum {string} */
+            status: "INITIATED" | "BOOKED" | "SETTLED" | "REVERSED";
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        DdhCollectiveHolderSummaryView: {
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            holderId: string;
+            /** @enum {string} */
+            holderType: "RESIDENT_INDIVIDUAL" | "UAE_CORPORATE" | "TOURIST_VISITOR" | "GOVERNMENT_ENTITY";
+            activeWalletCount: number;
+            maxAllowedWallets: number;
+            collectiveBalance: number;
+            collectiveHoldingLimit: number;
+            remainingHeadroom: number;
+            /** @enum {string} */
+            currency: "AED";
+        };
+        DdhWalletAuditEntryView: {
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            holderId: string;
+            /** Format: uuid */
+            walletId: string;
+            /** Format: int64 */
+            sequenceNumber: number;
+            /** @enum {string} */
+            action: "INITIATE_OPEN" | "EXECUTE_CREDIT" | "CONTROL_REVERSE" | "RETRIEVE_LIMIT_CHECK";
+            /** @enum {string} */
+            fromStatus: "INITIATED" | "BOOKED" | "SETTLED" | "REVERSED";
+            /** @enum {string} */
+            toStatus: "INITIATED" | "BOOKED" | "SETTLED" | "REVERSED";
+            deltaAmount: number;
+            collectiveBalanceAfter: number;
+            actorRole: string;
+            correlationId: string;
+            previousHash: string;
+            entryHash: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        DdhMultiWalletOutboxEventView: {
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            eventId: string;
+            /** Format: uuid */
+            holderId: string;
+            /** Format: uuid */
+            walletId: string;
+            eventType: string;
+            payloadJson: string;
+            correlationId: string;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        DdhWalletReceiptView: {
+            wallet: components["schemas"]["DdhWalletRecordView"];
+            collectiveSummary: components["schemas"]["DdhCollectiveHolderSummaryView"];
+            auditEntry: components["schemas"]["DdhWalletAuditEntryView"];
+            outboxEvent: components["schemas"]["DdhMultiWalletOutboxEventView"];
+            replayed: boolean;
+        };
+        DdhCollectiveLimitCheckView: {
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            holderId: string;
+            /** @enum {string} */
+            holderType: "RESIDENT_INDIVIDUAL" | "UAE_CORPORATE" | "TOURIST_VISITOR" | "GOVERNMENT_ENTITY";
+            activeWalletCount: number;
+            collectiveBalance: number;
+            requestedAmount: number;
+            projectedBalance: number;
+            collectiveLimit: number;
+            remainingHeadroom: number;
+            excessAmount: number;
+            withinCollectiveLimit: boolean;
+        };
+        DdhHolderWalletListResponse: {
+            /** Format: uuid */
+            holderId: string;
+            totalCount: number;
+            items: components["schemas"]["DdhWalletRecordView"][];
+        };
+        FormatDirhamAmountHttpRequest: {
+            amount: number;
+            /** @enum {string} */
+            currency: "AED";
+            /** @enum {string} */
+            dirhamForm?: "PHYSICAL" | "DIGITAL";
+            /** @enum {string} */
+            clientCapability?: "UNICODE_U20C3" | "VECTOR_SVG_BADGE" | "LEGACY_FALLBACK" | "ARABIC_FALLBACK";
+        };
+        DirhamRenderedAmountView: {
+            amount: number;
+            /** @enum {string} */
+            currency: "AED";
+            /** @enum {string} */
+            dirhamForm: "PHYSICAL" | "DIGITAL";
+            /** @enum {string} */
+            clientCapability: "UNICODE_U20C3" | "VECTOR_SVG_BADGE" | "LEGACY_FALLBACK" | "ARABIC_FALLBACK";
+            displaySymbol: string;
+            symbolCodePoint: string;
+            formattedAmount: string;
+            officialSymbolUsed: boolean;
+            fallbackApplied: boolean;
+            assetId: string;
+            minDigitalSizePx: number;
+            minPrintSizePt: number;
+            clearspaceRatio: string;
+        };
+        DdhWalletDisplayView: {
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            holderId: string;
+            /** Format: uuid */
+            walletId: string;
+            walletLabel: string;
+            balance: number;
+            /** @enum {string} */
+            currency: "AED";
+            balanceDisplay: components["schemas"]["DirhamRenderedAmountView"];
+            collectiveBalance: number;
+            collectiveBalanceDisplay: components["schemas"]["DirhamRenderedAmountView"];
+            collectiveLimit: number;
+            collectiveLimitDisplay: components["schemas"]["DirhamRenderedAmountView"];
+            /** Format: date-time */
+            evaluatedAt: string;
+        };
+        DdhStatementLineInput: {
+            entryRef: string;
+            description: string;
+            signedAmount: number;
+            /** @enum {string} */
+            currency: "AED";
+            /** Format: date-time */
+            postedAt: string;
+        };
+        DdhStatementLineView: {
+            lineNumber: number;
+            entryRef: string;
+            description: string;
+            amount: number;
+            /** @enum {string} */
+            currency: "AED";
+            display: components["schemas"]["DirhamRenderedAmountView"];
+            /** Format: date-time */
+            postedAt: string;
+        };
+        IssueDdhStatementHttpRequest: {
+            /** Format: uuid */
+            walletId: string;
+            statementPeriod: string;
+            /** @enum {string} */
+            currency: "AED";
+            openingBalance: number;
+            closingBalance: number;
+            lines: components["schemas"]["DdhStatementLineInput"][];
+            /** @enum {string} */
+            dirhamForm?: "PHYSICAL" | "DIGITAL";
+            /** @enum {string} */
+            clientCapability?: "UNICODE_U20C3" | "VECTOR_SVG_BADGE" | "LEGACY_FALLBACK" | "ARABIC_FALLBACK";
+        };
+        VoidDdhStatementHttpRequest: {
+            expectedVersion: number;
+            reasonCode: string;
+        };
+        DdhStatementRecordView: {
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            statementId: string;
+            /** Format: uuid */
+            holderId: string;
+            /** Format: uuid */
+            walletId: string;
+            statementPeriod: string;
+            /** @enum {string} */
+            currency: "AED";
+            /** @enum {string} */
+            dirhamForm: "PHYSICAL" | "DIGITAL";
+            /** @enum {string} */
+            clientCapability: "UNICODE_U20C3" | "VECTOR_SVG_BADGE" | "LEGACY_FALLBACK" | "ARABIC_FALLBACK";
+            openingBalance: number;
+            closingBalance: number;
+            openingBalanceDisplay: components["schemas"]["DirhamRenderedAmountView"];
+            closingBalanceDisplay: components["schemas"]["DirhamRenderedAmountView"];
+            lines: components["schemas"]["DdhStatementLineView"][];
+            /** @enum {string} */
+            status: "INITIATED" | "BOOKED" | "SETTLED" | "REVERSED";
+            version: number;
+            /** Format: date-time */
+            issuedAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        DdhSymbolAuditEntryView: {
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            holderId: string;
+            /** Format: uuid */
+            statementId: string;
+            sequenceNumber: number;
+            /** @enum {string} */
+            action: "INITIATE_STATEMENT" | "EXECUTE_RENDER" | "CONTROL_VOID" | "RETRIEVE_DISPLAY";
+            /** @enum {string} */
+            fromStatus: "INITIATED" | "BOOKED" | "SETTLED" | "REVERSED";
+            /** @enum {string} */
+            toStatus: "INITIATED" | "BOOKED" | "SETTLED" | "REVERSED";
+            closingBalance: number;
+            /** @enum {string} */
+            currency: "AED";
+            /** @enum {string} */
+            dirhamForm: "PHYSICAL" | "DIGITAL";
+            /** @enum {string} */
+            clientCapability: "UNICODE_U20C3" | "VECTOR_SVG_BADGE" | "LEGACY_FALLBACK" | "ARABIC_FALLBACK";
+            actorRole: string;
+            correlationId: string;
+            previousHash: string;
+            entryHash: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        DdhSymbolOutboxEventView: {
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            eventId: string;
+            /** Format: uuid */
+            holderId: string;
+            /** Format: uuid */
+            statementId: string;
+            eventType: string;
+            payloadJson: string;
+            correlationId: string;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        DdhStatementReceiptView: {
+            statement: components["schemas"]["DdhStatementRecordView"];
+            auditEntry: components["schemas"]["DdhSymbolAuditEntryView"];
+            outboxEvent: components["schemas"]["DdhSymbolOutboxEventView"];
+            replayed: boolean;
+        };
+        DdhStatementListResponse: {
+            /** Format: uuid */
+            holderId: string;
+            /** @enum {string} */
+            currency: "AED";
+            totalCount: number;
+            items: components["schemas"]["DdhStatementRecordView"][];
         };
     };
     responses: {
@@ -499,6 +957,7 @@ export interface components {
         FapiInteractionId: string;
         TraceparentRequired: string;
         IdempotencyKey: string;
+        ClientDirhamSymbolSupportHeader: "UNICODE_U20C3" | "VECTOR_SVG_BADGE" | "LEGACY_FALLBACK" | "ARABIC_FALLBACK";
     };
     requestBodies: never;
     headers: never;
@@ -881,6 +1340,440 @@ export interface operations {
             404: components["responses"]["ProblemResponse"];
             409: components["responses"]["ProblemResponse"];
             422: components["responses"]["ProblemResponse"];
+        };
+    };
+    listDdhHolderWallets: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+            };
+            path: {
+                holderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List of Digital Dirham wallets owned by the holder */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhHolderWalletListResponse"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+        };
+    };
+    openDdhHolderWallet: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                holderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenDdhWalletRequest"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of Digital Dirham wallet creation receipt */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhWalletReceiptView"];
+                };
+            };
+            /** @description Digital Dirham wallet opened and booked */
+            201: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhWalletReceiptView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+            503: components["responses"]["ProblemResponse"];
+        };
+    };
+    creditDdhHolderWallet: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                holderId: string;
+                walletId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditDdhWalletRequest"];
+            };
+        };
+        responses: {
+            /** @description Digital Dirham wallet credited within collective holding limit */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhWalletReceiptView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+            503: components["responses"]["ProblemResponse"];
+        };
+    };
+    reverseDdhHolderWallet: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                holderId: string;
+                walletId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseDdhWalletRequest"];
+            };
+        };
+        responses: {
+            /** @description Digital Dirham wallet reversed and headroom restored */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhWalletReceiptView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+            503: components["responses"]["ProblemResponse"];
+        };
+    };
+    checkDdhCollectiveHoldingLimit: {
+        parameters: {
+            query?: {
+                requestedAmount?: number;
+            };
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+            };
+            path: {
+                holderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collective Digital Dirham limit decision across all active wallets of the holder */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhCollectiveLimitCheckView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+        };
+    };
+    formatOfficialDirhamAmountPreview: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "X-Client-Dirham-Symbol-Support"?: components["parameters"]["ClientDirhamSymbolSupportHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormatDirhamAmountHttpRequest"];
+            };
+        };
+        responses: {
+            /** @description Formatted Dirham amount preserving ISO 4217 AED currency code */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirhamRenderedAmountView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            503: components["responses"]["ProblemResponse"];
+        };
+    };
+    renderDdhWalletOfficialDirhamDisplay: {
+        parameters: {
+            query?: {
+                dirhamForm?: "PHYSICAL" | "DIGITAL";
+            };
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "X-Client-Dirham-Symbol-Support"?: components["parameters"]["ClientDirhamSymbolSupportHeader"];
+            };
+            path: {
+                holderId: string;
+                walletId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Wallet display payload with ISO 4217 AED fields and official Dirham display metadata */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhWalletDisplayView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            503: components["responses"]["ProblemResponse"];
+        };
+    };
+    listDdhDirhamStatements: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+            };
+            path: {
+                holderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded holder Digital Dirham statements list */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhStatementListResponse"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            503: components["responses"]["ProblemResponse"];
+        };
+    };
+    issueDdhDirhamStatement: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                "X-Client-Dirham-Symbol-Support"?: components["parameters"]["ClientDirhamSymbolSupportHeader"];
+            };
+            path: {
+                holderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueDdhStatementHttpRequest"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of a previously issued Digital Dirham statement */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhStatementReceiptView"];
+                };
+            };
+            /** @description Digital Dirham statement issued atomically with audit trail and outbox event */
+            201: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhStatementReceiptView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+            503: components["responses"]["ProblemResponse"];
+        };
+    };
+    getDdhDirhamStatement: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "X-Client-Dirham-Symbol-Support"?: components["parameters"]["ClientDirhamSymbolSupportHeader"];
+            };
+            path: {
+                holderId: string;
+                statementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Statement with ISO 4217 AED payload fields and capability-matched Dirham rendering */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhStatementRecordView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            503: components["responses"]["ProblemResponse"];
+        };
+    };
+    voidDdhDirhamStatement: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: components["parameters"]["AuthorizationHeader"];
+                DPoP: components["parameters"]["DpopHeader"];
+                "X-FAPI-Interaction-ID": components["parameters"]["FapiInteractionId"];
+                traceparent: components["parameters"]["TraceparentRequired"];
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                holderId: string;
+                statementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidDdhStatementHttpRequest"];
+            };
+        };
+        responses: {
+            /** @description Statement transitioned to REVERSED with audit trail and outbox event */
+            200: {
+                headers: {
+                    "X-FAPI-Interaction-ID"?: string;
+                    traceparent?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DdhStatementReceiptView"];
+                };
+            };
+            400: components["responses"]["ProblemResponse"];
+            401: components["responses"]["ProblemResponse"];
+            403: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+            503: components["responses"]["ProblemResponse"];
         };
     };
 }

@@ -1,4 +1,5 @@
 import { LendingApiError, LendingDashboardApiClient, } from "./api/client.js";
+import { formatCurrencyWithOfficialDirham, formatMinorCurrencyWithOfficialDirham, } from "./currency/dirhamSymbol.js";
 let activeSessionSubject = "borrower-cust_77";
 const state = {
     activeNav: "overview",
@@ -112,8 +113,7 @@ function el(tag, attrs, ...children) {
     return node;
 }
 function formatAed(amount, currency = "AED") {
-    const code = currency && currency.trim() ? currency.trim().toUpperCase() : "AED";
-    return `${code} ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return formatCurrencyWithOfficialDirham(amount, currency).formattedText;
 }
 function progressWidthClass(pct) {
     const clamped = Math.min(100, Math.max(0, pct));
@@ -538,11 +538,7 @@ function closeHitlDrawer() {
     state.lastTriggerElement = null;
 }
 function formatMinorAmount(minorUnits, currency) {
-    const major = (minorUnits / 100).toLocaleString("en-US", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    });
-    return `${currency} ${major}`;
+    return formatMinorCurrencyWithOfficialDirham(minorUnits, currency).formattedText;
 }
 function renderMarketplaceOffers() {
     const listEl = document.getElementById("mp-offers-list");

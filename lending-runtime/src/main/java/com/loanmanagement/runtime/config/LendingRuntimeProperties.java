@@ -26,6 +26,11 @@ public class LendingRuntimeProperties {
     private int ddhMaxWalletsPerHolder = 5;
     private int ddhMaxQueriesBudget = 3;
     private int ddhMaxLatencyBudgetMs = 25;
+    private boolean ddhDirhamSymbolEnabled = true;
+    private String ddhDefaultDirhamForm = "DIGITAL";
+    private int ddhSymbolMaxStatementLines = 200;
+    private int ddhSymbolMaxQueriesBudget = 3;
+    private int ddhSymbolMaxLatencyBudgetMs = 25;
 
     @PostConstruct
     public void validateGuardrails() {
@@ -42,6 +47,18 @@ public class LendingRuntimeProperties {
         }
         if (ddhMaxQueriesBudget < 1 || ddhMaxQueriesBudget > 5 || ddhMaxLatencyBudgetMs < 1 || ddhMaxLatencyBudgetMs > 50) {
             throw new IllegalStateException("DDH I/O budgets out of policy bounds");
+        }
+        if (ddhDefaultDirhamForm == null
+                || (!"PHYSICAL".equalsIgnoreCase(ddhDefaultDirhamForm.trim())
+                && !"DIGITAL".equalsIgnoreCase(ddhDefaultDirhamForm.trim()))) {
+            throw new IllegalStateException("ddhDefaultDirhamForm must be PHYSICAL or DIGITAL");
+        }
+        if (ddhSymbolMaxStatementLines < 1 || ddhSymbolMaxStatementLines > 1000) {
+            throw new IllegalStateException("ddhSymbolMaxStatementLines must be between 1 and 1000");
+        }
+        if (ddhSymbolMaxQueriesBudget < 1 || ddhSymbolMaxQueriesBudget > 5
+                || ddhSymbolMaxLatencyBudgetMs < 1 || ddhSymbolMaxLatencyBudgetMs > 50) {
+            throw new IllegalStateException("DDH Dirham symbol I/O budgets out of policy bounds");
         }
     }
 
@@ -155,5 +172,45 @@ public class LendingRuntimeProperties {
 
     public void setDdhMaxLatencyBudgetMs(int ddhMaxLatencyBudgetMs) {
         this.ddhMaxLatencyBudgetMs = ddhMaxLatencyBudgetMs;
+    }
+
+    public boolean isDdhDirhamSymbolEnabled() {
+        return ddhDirhamSymbolEnabled;
+    }
+
+    public void setDdhDirhamSymbolEnabled(boolean ddhDirhamSymbolEnabled) {
+        this.ddhDirhamSymbolEnabled = ddhDirhamSymbolEnabled;
+    }
+
+    public String getDdhDefaultDirhamForm() {
+        return ddhDefaultDirhamForm;
+    }
+
+    public void setDdhDefaultDirhamForm(String ddhDefaultDirhamForm) {
+        this.ddhDefaultDirhamForm = ddhDefaultDirhamForm;
+    }
+
+    public int getDdhSymbolMaxStatementLines() {
+        return ddhSymbolMaxStatementLines;
+    }
+
+    public void setDdhSymbolMaxStatementLines(int ddhSymbolMaxStatementLines) {
+        this.ddhSymbolMaxStatementLines = ddhSymbolMaxStatementLines;
+    }
+
+    public int getDdhSymbolMaxQueriesBudget() {
+        return ddhSymbolMaxQueriesBudget;
+    }
+
+    public void setDdhSymbolMaxQueriesBudget(int ddhSymbolMaxQueriesBudget) {
+        this.ddhSymbolMaxQueriesBudget = ddhSymbolMaxQueriesBudget;
+    }
+
+    public int getDdhSymbolMaxLatencyBudgetMs() {
+        return ddhSymbolMaxLatencyBudgetMs;
+    }
+
+    public void setDdhSymbolMaxLatencyBudgetMs(int ddhSymbolMaxLatencyBudgetMs) {
+        this.ddhSymbolMaxLatencyBudgetMs = ddhSymbolMaxLatencyBudgetMs;
     }
 }

@@ -10,6 +10,9 @@ export const OPENAPI_ENDPOINTS = {
     retryBnplDunning: "/api/v1/bnpl/purchases/{purchaseId}/dunning/retry",
     hitlApprovals: "/api/v1/lend/mcp/hitl-approvals",
     decideHitlApproval: "/api/v1/lend/mcp/hitl-approvals/{approvalId}/decide",
+    ddhSymbolFormatPreview: "/api/v1/lend/ddh/symbol/format-preview",
+    ddhSymbolWalletDisplay: "/api/v1/lend/ddh/symbol/wallets/{holderId}/{walletId}/display",
+    ddhSymbolHolderStatements: "/api/v1/lend/ddh/symbol/holders/{holderId}/statements",
 };
 export class LendingApiError extends Error {
     status;

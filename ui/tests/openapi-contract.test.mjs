@@ -9,6 +9,13 @@ import {
   LendingDashboardApiClient,
   OPENAPI_ENDPOINTS,
 } from "../public/js/api/client.js";
+import {
+  ISO_4217_AED,
+  OFFICIAL_DIRHAM_SYMBOL,
+  assertIso4217AedPayloadCurrency,
+  formatCurrencyWithOfficialDirham,
+  formatMinorCurrencyWithOfficialDirham,
+} from "../public/js/currency/dirhamSymbol.js";
 import { STRICT_CSP, startDryRunHarnessServer } from "./dry-run-fixtures.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -154,5 +161,54 @@ test("Typed OpenAPI client round-trips all 6 endpoints and enforces HITL 422 Pro
     assert.equal(updatedSummary.pendingHitlOffersCount, 1);
   } finally {
     await harness.close();
+  }
+});
+
+test("ELMS-71: Official Dirham symbol renders U+20C3 where supported with AED fallback while preserving ISO 4217 AED", () => {
+  const supported = formatCurrencyWithOfficialDirham(1450.5, "AED", {
+    capability: "UNICODE_U20C3",
+    dirhamForm: "DIGITAL",
+  });
+  assert.equal(supported.currency, ISO_4217_AED);
+  assert.equal(supported.officialSymbolUsed, true);
+  assert.equal(supported.fallbackApplied, false);
+  assert.equal(supported.displaySymbol, OFFICIAL_DIRHAM_SYMBOL);
+  assert.equal(supported.formattedText, "\u20C3\u00A01,450.50");
+  assert.equal(supported.formattedText.includes("AED"), false);
+
+  const negativeSupported = formatMinorCurrencyWithOfficialDirham(-54950, "AED", {
+    capability: "VECTOR_SVG_BADGE",
+    dirhamForm: "PHYSICAL",
+  });
+  assert.equal(negativeSupported.currency, ISO_4217_AED);
+  assert.equal(negativeSupported.formattedText, "-\u20C3\u00A0549.50");
+
+  const fallback = formatCurrencyWithOfficialDirham(1450.5, "AED", {
+    capability: "LEGACY_FALLBACK",
+    dirhamForm: "PHYSICAL",
+  });
+  assert.equal(fallback.currency, ISO_4217_AED);
+  assert.equal(fallback.officialSymbolUsed, false);
+  assert.equal(fallback.fallbackApplied, true);
+  assert.equal(fallback.formattedText, "AED\u00A01,450.50");
+  assert.equal(fallback.formattedText.includes(OFFICIAL_DIRHAM_SYMBOL), false);
+
+  const arabic = formatCurrencyWithOfficialDirham(750, "AED", {
+    capability: "ARABIC_FALLBACK",
+    dirhamForm: "DIGITAL",
+  });
+  assert.equal(arabic.currency, ISO_4217_AED);
+  assert.equal(arabic.fallbackApplied, true);
+  assert.equal(arabic.formattedText, "\u062F.\u0625\u00A0750.00");
+
+  const nonAed = formatCurrencyWithOfficialDirham(20000, "TRY", {
+    capability: "UNICODE_U20C3",
+  });
+  assert.equal(nonAed.currency, "TRY");
+  assert.equal(nonAed.formattedText, "TRY 20,000.00");
+
+  assert.equal(assertIso4217AedPayloadCurrency("AED"), "AED");
+  for (const invalid of [OFFICIAL_DIRHAM_SYMBOL, "\u062F.\u0625", "DH", "USD", ""]) {
+    assert.throws(() => assertIso4217AedPayloadCurrency(invalid), RangeError);
   }
 });
