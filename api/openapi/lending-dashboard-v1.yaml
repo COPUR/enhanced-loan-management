@@ -730,6 +730,316 @@ paths:
         '403':
           $ref: '#/components/responses/ProblemResponse'
 
+  /api/v1/lend/ddh/symbol/format-preview:
+    post:
+      operationId: formatOfficialDirhamAmountPreview
+      summary: Format an ISO 4217 AED amount with the official CBUAE Dirham symbol (U+20C3) or AED fallback (ELMS-71)
+      security:
+        - FAPI2_DPoP: [lend.wallet.read]
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/ClientDirhamSymbolSupportHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FormatDirhamAmountHttpRequest'
+      responses:
+        '200':
+          description: Formatted Dirham amount preserving ISO 4217 AED currency code
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirhamRenderedAmountView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/lend/ddh/symbol/wallets/{holderId}/{walletId}/display:
+    get:
+      operationId: renderDdhWalletOfficialDirhamDisplay
+      summary: Render a Digital Dirham wallet balance and collective limits using the official Dirham symbol or AED fallback (ELMS-71)
+      security:
+        - FAPI2_DPoP: [lend.wallet.read]
+      parameters:
+        - name: holderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: walletId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: dirhamForm
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PHYSICAL, DIGITAL]
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/ClientDirhamSymbolSupportHeader'
+      responses:
+        '200':
+          description: Wallet display payload with ISO 4217 AED fields and official Dirham display metadata
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhWalletDisplayView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/lend/ddh/symbol/holders/{holderId}/statements:
+    post:
+      operationId: issueDdhDirhamStatement
+      summary: Issue an auditable, idempotent Digital Dirham wallet statement with official Dirham symbol rendering (ELMS-71)
+      security:
+        - FAPI2_DPoP: [lend.wallet.write]
+      parameters:
+        - name: holderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/ClientDirhamSymbolSupportHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueDdhStatementHttpRequest'
+      responses:
+        '201':
+          description: Digital Dirham statement issued atomically with audit trail and outbox event
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhStatementReceiptView'
+        '200':
+          description: Idempotent replay of a previously issued Digital Dirham statement
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhStatementReceiptView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+    get:
+      operationId: listDdhDirhamStatements
+      summary: List bounded Digital Dirham statements for a holder (ELMS-71)
+      security:
+        - FAPI2_DPoP: [lend.wallet.read]
+      parameters:
+        - name: holderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 25
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+      responses:
+        '200':
+          description: Bounded holder Digital Dirham statements list
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhStatementListResponse'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/lend/ddh/symbol/holders/{holderId}/statements/{statementId}:
+    get:
+      operationId: getDdhDirhamStatement
+      summary: Retrieve a Digital Dirham statement rendered for the caller's Dirham symbol capability (ELMS-71)
+      security:
+        - FAPI2_DPoP: [lend.wallet.read]
+      parameters:
+        - name: holderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: statementId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/ClientDirhamSymbolSupportHeader'
+      responses:
+        '200':
+          description: Statement with ISO 4217 AED payload fields and capability-matched Dirham rendering
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhStatementRecordView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+
+  /api/v1/lend/ddh/symbol/holders/{holderId}/statements/{statementId}/voids:
+    post:
+      operationId: voidDdhDirhamStatement
+      summary: Void a settled Digital Dirham statement (BIAN CONTROL_VOID -> REVERSED) with optimistic locking (ELMS-71)
+      security:
+        - FAPI2_DPoP: [lend.wallet.write]
+      parameters:
+        - name: holderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: statementId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/DpopHeader'
+        - $ref: '#/components/parameters/FapiInteractionId'
+        - $ref: '#/components/parameters/TraceparentRequired'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidDdhStatementHttpRequest'
+      responses:
+        '200':
+          description: Statement transitioned to REVERSED with audit trail and outbox event
+          headers:
+            X-FAPI-Interaction-ID:
+              schema:
+                type: string
+            traceparent:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DdhStatementReceiptView'
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+
 components:
   securitySchemes:
     FAPI2_DPoP:
@@ -783,6 +1093,13 @@ components:
       schema:
         type: string
         pattern: '^[a-zA-Z0-9_-]{16,64}$'
+    ClientDirhamSymbolSupportHeader:
+      name: X-Client-Dirham-Symbol-Support
+      in: header
+      required: false
+      schema:
+        type: string
+        enum: [UNICODE_U20C3, VECTOR_SVG_BADGE, LEGACY_FALLBACK, ARABIC_FALLBACK]
   responses:
     ProblemResponse:
       description: RFC 9457 Problem Details error response
@@ -1771,3 +2088,405 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DdhWalletRecordView'
+
+    FormatDirhamAmountHttpRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount:
+          type: number
+        currency:
+          type: string
+          enum: [AED]
+        dirhamForm:
+          type: string
+          enum: [PHYSICAL, DIGITAL]
+        clientCapability:
+          type: string
+          enum: [UNICODE_U20C3, VECTOR_SVG_BADGE, LEGACY_FALLBACK, ARABIC_FALLBACK]
+
+    DirhamRenderedAmountView:
+      type: object
+      additionalProperties: false
+      required:
+        - amount
+        - currency
+        - dirhamForm
+        - clientCapability
+        - displaySymbol
+        - symbolCodePoint
+        - formattedAmount
+        - officialSymbolUsed
+        - fallbackApplied
+        - assetId
+        - minDigitalSizePx
+        - minPrintSizePt
+        - clearspaceRatio
+      properties:
+        amount:
+          type: number
+        currency:
+          type: string
+          enum: [AED]
+        dirhamForm:
+          type: string
+          enum: [PHYSICAL, DIGITAL]
+        clientCapability:
+          type: string
+          enum: [UNICODE_U20C3, VECTOR_SVG_BADGE, LEGACY_FALLBACK, ARABIC_FALLBACK]
+        displaySymbol:
+          type: string
+        symbolCodePoint:
+          type: string
+        formattedAmount:
+          type: string
+        officialSymbolUsed:
+          type: boolean
+        fallbackApplied:
+          type: boolean
+        assetId:
+          type: string
+        minDigitalSizePx:
+          type: integer
+        minPrintSizePt:
+          type: integer
+        clearspaceRatio:
+          type: string
+
+    DdhWalletDisplayView:
+      type: object
+      additionalProperties: false
+      required:
+        - tenantId
+        - holderId
+        - walletId
+        - walletLabel
+        - balance
+        - currency
+        - balanceDisplay
+        - collectiveBalance
+        - collectiveBalanceDisplay
+        - collectiveLimit
+        - collectiveLimitDisplay
+        - evaluatedAt
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        holderId:
+          type: string
+          format: uuid
+        walletId:
+          type: string
+          format: uuid
+        walletLabel:
+          type: string
+        balance:
+          type: number
+        currency:
+          type: string
+          enum: [AED]
+        balanceDisplay:
+          $ref: '#/components/schemas/DirhamRenderedAmountView'
+        collectiveBalance:
+          type: number
+        collectiveBalanceDisplay:
+          $ref: '#/components/schemas/DirhamRenderedAmountView'
+        collectiveLimit:
+          type: number
+        collectiveLimitDisplay:
+          $ref: '#/components/schemas/DirhamRenderedAmountView'
+        evaluatedAt:
+          type: string
+          format: date-time
+
+    DdhStatementLineInput:
+      type: object
+      additionalProperties: false
+      required: [entryRef, description, signedAmount, currency, postedAt]
+      properties:
+        entryRef:
+          type: string
+          minLength: 4
+          maxLength: 64
+        description:
+          type: string
+          minLength: 2
+          maxLength: 120
+        signedAmount:
+          type: number
+        currency:
+          type: string
+          enum: [AED]
+        postedAt:
+          type: string
+          format: date-time
+
+    DdhStatementLineView:
+      type: object
+      additionalProperties: false
+      required: [lineNumber, entryRef, description, amount, currency, display, postedAt]
+      properties:
+        lineNumber:
+          type: integer
+          minimum: 1
+        entryRef:
+          type: string
+        description:
+          type: string
+        amount:
+          type: number
+        currency:
+          type: string
+          enum: [AED]
+        display:
+          $ref: '#/components/schemas/DirhamRenderedAmountView'
+        postedAt:
+          type: string
+          format: date-time
+
+    IssueDdhStatementHttpRequest:
+      type: object
+      additionalProperties: false
+      required: [walletId, statementPeriod, currency, openingBalance, closingBalance, lines]
+      properties:
+        walletId:
+          type: string
+          format: uuid
+        statementPeriod:
+          type: string
+          pattern: '^20[0-9]{2}-(0[1-9]|1[0-2])$'
+        currency:
+          type: string
+          enum: [AED]
+        openingBalance:
+          type: number
+          minimum: 0
+        closingBalance:
+          type: number
+          minimum: 0
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/DdhStatementLineInput'
+        dirhamForm:
+          type: string
+          enum: [PHYSICAL, DIGITAL]
+        clientCapability:
+          type: string
+          enum: [UNICODE_U20C3, VECTOR_SVG_BADGE, LEGACY_FALLBACK, ARABIC_FALLBACK]
+
+    VoidDdhStatementHttpRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, reasonCode]
+      properties:
+        expectedVersion:
+          type: integer
+          minimum: 0
+        reasonCode:
+          type: string
+          minLength: 4
+          maxLength: 128
+
+    DdhStatementRecordView:
+      type: object
+      additionalProperties: false
+      required:
+        - tenantId
+        - statementId
+        - holderId
+        - walletId
+        - statementPeriod
+        - currency
+        - dirhamForm
+        - clientCapability
+        - openingBalance
+        - closingBalance
+        - openingBalanceDisplay
+        - closingBalanceDisplay
+        - lines
+        - status
+        - version
+        - issuedAt
+        - updatedAt
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        statementId:
+          type: string
+          format: uuid
+        holderId:
+          type: string
+          format: uuid
+        walletId:
+          type: string
+          format: uuid
+        statementPeriod:
+          type: string
+        currency:
+          type: string
+          enum: [AED]
+        dirhamForm:
+          type: string
+          enum: [PHYSICAL, DIGITAL]
+        clientCapability:
+          type: string
+          enum: [UNICODE_U20C3, VECTOR_SVG_BADGE, LEGACY_FALLBACK, ARABIC_FALLBACK]
+        openingBalance:
+          type: number
+        closingBalance:
+          type: number
+        openingBalanceDisplay:
+          $ref: '#/components/schemas/DirhamRenderedAmountView'
+        closingBalanceDisplay:
+          $ref: '#/components/schemas/DirhamRenderedAmountView'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/DdhStatementLineView'
+        status:
+          type: string
+          enum: [INITIATED, BOOKED, SETTLED, REVERSED]
+        version:
+          type: integer
+          minimum: 0
+        issuedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DdhSymbolAuditEntryView:
+      type: object
+      additionalProperties: false
+      required:
+        - tenantId
+        - entryId
+        - holderId
+        - statementId
+        - sequenceNumber
+        - action
+        - fromStatus
+        - toStatus
+        - closingBalance
+        - currency
+        - dirhamForm
+        - clientCapability
+        - actorRole
+        - correlationId
+        - previousHash
+        - entryHash
+        - recordedAt
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        entryId:
+          type: string
+          format: uuid
+        holderId:
+          type: string
+          format: uuid
+        statementId:
+          type: string
+          format: uuid
+        sequenceNumber:
+          type: integer
+          minimum: 1
+        action:
+          type: string
+          enum: [INITIATE_STATEMENT, EXECUTE_RENDER, CONTROL_VOID, RETRIEVE_DISPLAY]
+        fromStatus:
+          type: string
+          enum: [INITIATED, BOOKED, SETTLED, REVERSED]
+        toStatus:
+          type: string
+          enum: [INITIATED, BOOKED, SETTLED, REVERSED]
+        closingBalance:
+          type: number
+        currency:
+          type: string
+          enum: [AED]
+        dirhamForm:
+          type: string
+          enum: [PHYSICAL, DIGITAL]
+        clientCapability:
+          type: string
+          enum: [UNICODE_U20C3, VECTOR_SVG_BADGE, LEGACY_FALLBACK, ARABIC_FALLBACK]
+        actorRole:
+          type: string
+        correlationId:
+          type: string
+        previousHash:
+          type: string
+        entryHash:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+
+    DdhSymbolOutboxEventView:
+      type: object
+      additionalProperties: false
+      required: [tenantId, eventId, holderId, statementId, eventType, payloadJson, correlationId, occurredAt]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        holderId:
+          type: string
+          format: uuid
+        statementId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+        payloadJson:
+          type: string
+        correlationId:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+
+    DdhStatementReceiptView:
+      type: object
+      additionalProperties: false
+      required: [statement, auditEntry, outboxEvent, replayed]
+      properties:
+        statement:
+          $ref: '#/components/schemas/DdhStatementRecordView'
+        auditEntry:
+          $ref: '#/components/schemas/DdhSymbolAuditEntryView'
+        outboxEvent:
+          $ref: '#/components/schemas/DdhSymbolOutboxEventView'
+        replayed:
+          type: boolean
+
+    DdhStatementListResponse:
+      type: object
+      additionalProperties: false
+      required: [holderId, currency, totalCount, items]
+      properties:
+        holderId:
+          type: string
+          format: uuid
+        currency:
+          type: string
+          enum: [AED]
+        totalCount:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DdhStatementRecordView'

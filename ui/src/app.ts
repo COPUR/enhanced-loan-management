@@ -11,6 +11,10 @@ import {
   type MarketplaceSessionView,
   type WalletSummaryView,
 } from "./api/client.js";
+import {
+  formatCurrencyWithOfficialDirham,
+  formatMinorCurrencyWithOfficialDirham,
+} from "./currency/dirhamSymbol.js";
 
 type NavSection = "overview" | "wallets" | "loans" | "offers";
 type Persona = "operator" | "customer";
@@ -174,8 +178,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 function formatAed(amount: number, currency = "AED"): string {
-  const code = currency && currency.trim() ? currency.trim().toUpperCase() : "AED";
-  return `${code} ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatCurrencyWithOfficialDirham(amount, currency).formattedText;
 }
 
 function progressWidthClass(pct: number): string {
@@ -993,11 +996,7 @@ function closeHitlDrawer(): void {
 }
 
 function formatMinorAmount(minorUnits: number, currency: string): string {
-  const major = (minorUnits / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return `${currency} ${major}`;
+  return formatMinorCurrencyWithOfficialDirham(minorUnits, currency).formattedText;
 }
 
 function renderMarketplaceOffers(): void {

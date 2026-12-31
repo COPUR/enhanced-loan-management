@@ -18,6 +18,11 @@ export type BnplPurchaseView = components["schemas"]["BnplPurchaseView"];
 export type BnplInstalmentView = components["schemas"]["BnplInstalmentView"];
 export type UpdateBnplFundingSourceRequest = components["schemas"]["UpdateBnplFundingSourceRequest"];
 export type BnplCollectionSweepView = components["schemas"]["BnplCollectionSweepView"];
+export type DirhamRenderedAmountView = components["schemas"]["DirhamRenderedAmountView"];
+export type FormatDirhamAmountHttpRequest = components["schemas"]["FormatDirhamAmountHttpRequest"];
+export type DdhWalletDisplayView = components["schemas"]["DdhWalletDisplayView"];
+export type DdhStatementRecordView = components["schemas"]["DdhStatementRecordView"];
+export type DdhStatementListResponse = components["schemas"]["DdhStatementListResponse"];
 export type ProblemDetail = components["schemas"]["ProblemDetail"];
 
 export type OpenApiPathKey = keyof paths;
@@ -34,6 +39,9 @@ export const OPENAPI_ENDPOINTS = {
   retryBnplDunning: "/api/v1/bnpl/purchases/{purchaseId}/dunning/retry" satisfies OpenApiPathKey,
   hitlApprovals: "/api/v1/lend/mcp/hitl-approvals" satisfies OpenApiPathKey,
   decideHitlApproval: "/api/v1/lend/mcp/hitl-approvals/{approvalId}/decide" satisfies OpenApiPathKey,
+  ddhSymbolFormatPreview: "/api/v1/lend/ddh/symbol/format-preview" satisfies OpenApiPathKey,
+  ddhSymbolWalletDisplay: "/api/v1/lend/ddh/symbol/wallets/{holderId}/{walletId}/display" satisfies OpenApiPathKey,
+  ddhSymbolHolderStatements: "/api/v1/lend/ddh/symbol/holders/{holderId}/statements" satisfies OpenApiPathKey,
 } as const;
 
 export interface CreateMarketplaceOfferRequest {

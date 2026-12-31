@@ -64,6 +64,11 @@ lend:
     ddh-max-wallets-per-holder: ${LEND_DDH_MAX_WALLETS_PER_HOLDER:5}
     ddh-max-queries-budget: ${LEND_DDH_MAX_QUERIES_BUDGET:3}
     ddh-max-latency-budget-ms: ${LEND_DDH_MAX_LATENCY_BUDGET_MS:25}
+    ddh-dirham-symbol-enabled: ${LEND_DDH_DIRHAM_SYMBOL_ENABLED:true}
+    ddh-default-dirham-form: ${LEND_DDH_DEFAULT_DIRHAM_FORM:DIGITAL}
+    ddh-symbol-max-statement-lines: ${LEND_DDH_SYMBOL_MAX_STATEMENT_LINES:200}
+    ddh-symbol-max-queries-budget: ${LEND_DDH_SYMBOL_MAX_QUERIES_BUDGET:3}
+    ddh-symbol-max-latency-budget-ms: ${LEND_DDH_SYMBOL_MAX_LATENCY_BUDGET_MS:25}
   marketplace:
     pre-limit-validity-days: ${LEND_MARKETPLACE_PRELIMIT_DAYS:15}
 

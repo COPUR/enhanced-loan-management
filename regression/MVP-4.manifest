@@ -62,13 +62,16 @@ ELMS-191-S2 | loan_repayment_schedule_reconciliation_guard_followup_10.feature :
 ELMS-70-S1 | elms_70_ddh_multi_wallet_holder_access.feature :: Collective holding limit is enforced across all of a person's Digital Dirham wallets (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
 ELMS-70-S2 | elms_70_ddh_multi_wallet_holder_access.feature :: Disallowed holder type and over-limit funding fail closed without partial state (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
 ELMS-70-S3 | elms_70_ddh_multi_wallet_holder_access.feature :: Re-running ELMS-70 multi-wallet commands does not duplicate effects (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
+ELMS-71-S1 | elms_71_ddh_official_dirham_symbol.feature :: Official Dirham symbol renders in wallets and statements with AED fallback while APIs keep ISO 4217 AED (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
+ELMS-71-S2 | elms_71_ddh_official_dirham_symbol.feature :: Non-ISO currency symbol payloads and unbalanced statements fail closed without partial state (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
+ELMS-71-S3 | elms_71_ddh_official_dirham_symbol.feature :: Re-running ELMS-71 statement issuance does not duplicate effects (@lend @mvp @mvp4 @mvp-v0.4 @UC-LN-01 @p0 @regression) | PASS
 ADM-G-OAPI-1 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - wallet-ledger-v1.yaml (@adm-g @mvp-v0.1) | PASS
 ADM-G-OAPI-2 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - loan-marketplace-v1.yaml (@adm-g @mvp-v0.1) | PASS
 ADM-G-OAPI-3 | adm/02_adm_d_g_technology_and_governance.feature :: OpenAPI contract verification - credit-compliance-underwriting-v1.yaml (@adm-g @mvp-v0.1) | PASS
 
 [ui-and-ci-contract-suites]
 UI-TYPECHECK | npm --prefix ui run typecheck (tsc --noEmit) | PASS
-UI-OPENAPI-CONTRACT | ui/tests/openapi-contract.test.mjs (4/4 tests) | PASS
+UI-OPENAPI-CONTRACT | ui/tests/openapi-contract.test.mjs (5/5 tests incl. ELMS-71 official Dirham symbol U+20C3, AED fallback & ISO 4217 payload guard) | PASS
 CI-WORKFLOW-RUNNERS | scripts/ci/test/workflow-runners.test.mjs (3/3 tests) | PASS
 CI-RUNNER-VISIBILITY | scripts/ci/test/ci-runner-visibility.test.mjs (5/5 tests, locked sha256 4fe35d11904f347152073443ac872464843186ff7095f4b07e20f9ea75491f4d) | PASS
 ELMS-168-S1 | ci_runner_by_repository_visibility.feature :: Public repository routes guardrail and required-gate jobs to free ubuntu-latest (@lend @UC-LN-01 @adm-g @p0 @regression @mvp-v0.4) | PASS
@@ -111,9 +114,11 @@ lending-runtime:LoanRepaymentReconciliationRecoveryLockedTest | 6/6 tests (ELMS-
 lending-runtime:LoanRepaymentReconciliationRecoveryPostgresRlsAndEdgeTest | 2/2 tests (Testcontainers PostgreSQL 17 FORCE RLS, unique idempotency, state CHECK, append-only attempt trigger & edge guards) | PASS
 lending-runtime:DdhMultiWalletAccessLockedTest | 6/6 tests (ELMS-70 locked sha256 4a9cd123, 0444 byte-identical) | PASS
 lending-runtime:DdhMultiWalletPostgresRlsBudgetAndApiTest | 3/3 tests (Testcontainers PostgreSQL 17 FORCE RLS, FAPI 2.0 DPoP + RBAC API, per-endpoint query/latency I/O budgets & edge guards) | PASS
-lending-runtime:jacocoTestCoverageVerification | LINE 95.36% (4478/4696 >= 85%; ddh.multiwallet 97.74% 561/574; disbursement.recovery 98.19% 597/608; disbursement.concurrency 98.49% 196/199; repayment.recovery 98.21% 604/615; disbursement.validation 99.24% 262/264; repayment.audit 98.23% 500/509; disbursement.audit 98.74% 313/317, zero exclusions) | PASS
+lending-runtime:DdhDirhamSymbolLockedTest | 6/6 tests (ELMS-71 locked sha256 f804373b, 0444 byte-identical) | PASS
+lending-runtime:DdhDirhamSymbolPostgresRlsBudgetAndApiTest | 3/3 tests (Testcontainers PostgreSQL 17 FORCE RLS, ISO 4217 AED CHECK, FAPI 2.0 DPoP + RBAC API, per-endpoint query/latency I/O budgets & edge guards) | PASS
+lending-runtime:jacocoTestCoverageVerification | LINE 95.60% (5103/5338 >= 85%; ddh.symbol 97.23% 597/614; ddh.multiwallet 97.74% 561/574; disbursement.recovery 98.19% 597/608; disbursement.concurrency 98.49% 196/199; repayment.recovery 98.21% 604/615; disbursement.validation 99.24% 262/264; repayment.audit 98.23% 500/509; disbursement.audit 98.74% 313/317, zero exclusions) | PASS
 lend-acceptance-tests:LendAcceptanceUnitAndArchTest | 3/3 tests | PASS
-lend-acceptance-tests:LendAcceptanceSuiteTest | 48/48 active Cucumber scenarios (incl. ELMS-70 DDH multi-wallet & holder access, ELMS-182 disbursement audit, ELMS-185 repayment reconciliation, ELMS-186 disbursement input validation, ELMS-188 disbursement concurrency, ELMS-190 disbursement recovery & ELMS-191 repayment recovery) | PASS
+lend-acceptance-tests:LendAcceptanceSuiteTest | 51/51 active Cucumber scenarios (incl. ELMS-71 official Dirham symbol, ELMS-70 DDH multi-wallet & holder access, ELMS-182 disbursement audit, ELMS-185 repayment reconciliation, ELMS-186 disbursement input validation, ELMS-188 disbursement concurrency, ELMS-190 disbursement recovery & ELMS-191 repayment recovery) | PASS
 lend-acceptance-tests:jacocoTestCoverageVerification | LINE 87.71% (564/643 >= 85%, zero exclusions) | PASS
 
 [elms-132-golden-principles-additions]

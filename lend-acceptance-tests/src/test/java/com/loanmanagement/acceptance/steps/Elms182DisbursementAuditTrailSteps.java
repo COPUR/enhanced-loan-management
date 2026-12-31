@@ -37,6 +37,8 @@ public class Elms182DisbursementAuditTrailSteps {
 
     private final Elms70DdhMultiWalletScenarioHandler elms70Handler =
             new Elms70DdhMultiWalletScenarioHandler();
+    private final Elms71DdhDirhamSymbolScenarioHandler elms71Handler =
+            new Elms71DdhDirhamSymbolScenarioHandler();
     private final Elms185RepaymentAuditScenarioHandler elms185Handler = new Elms185RepaymentAuditScenarioHandler();
     private final Elms186DisbursementValidationScenarioHandler elms186Handler =
             new Elms186DisbursementValidationScenarioHandler();
@@ -79,6 +81,7 @@ public class Elms182DisbursementAuditTrailSteps {
                 DisbursementAuditEntry.GENESIS_HASH
         ));
         elms70Handler.initValidScenario();
+        elms71Handler.initValidScenario();
         elms185Handler.initValidScenario();
         elms186Handler.initValidScenario();
         elms188Handler.initValidScenario();
@@ -91,6 +94,10 @@ public class Elms182DisbursementAuditTrailSteps {
         activeCardId = cardId;
         if ("ELMS-70".equals(cardId)) {
             elms70Handler.processValidRequest();
+            return;
+        }
+        if ("ELMS-71".equals(cardId)) {
+            elms71Handler.processValidRequest();
             return;
         }
         if ("ELMS-185".equals(cardId)) {
@@ -132,6 +139,10 @@ public class Elms182DisbursementAuditTrailSteps {
     public void theOperationCompletesAtomicallyAndRecordsAnAuditableOutcome() {
         if ("ELMS-70".equals(activeCardId)) {
             elms70Handler.assertAtomicAuditableOutcome();
+            return;
+        }
+        if ("ELMS-71".equals(activeCardId)) {
+            elms71Handler.assertAtomicAuditableOutcome();
             return;
         }
         if ("ELMS-185".equals(activeCardId)) {
@@ -182,6 +193,10 @@ public class Elms182DisbursementAuditTrailSteps {
         activeCardId = cardId;
         if ("ELMS-70".equals(cardId)) {
             elms70Handler.initMalformedScenario();
+            return;
+        }
+        if ("ELMS-71".equals(cardId)) {
+            elms71Handler.initMalformedScenario();
             return;
         }
         if ("ELMS-185".equals(cardId)) {
@@ -250,6 +265,10 @@ public class Elms182DisbursementAuditTrailSteps {
             elms70Handler.validateMalformedRequest();
             return;
         }
+        if ("ELMS-71".equals(activeCardId)) {
+            elms71Handler.validateMalformedRequest();
+            return;
+        }
         if ("ELMS-185".equals(activeCardId)) {
             elms185Handler.validateMalformedRequest();
             return;
@@ -281,6 +300,10 @@ public class Elms182DisbursementAuditTrailSteps {
     public void itFailsClosedWithAnExplicitErrorAndZeroStateCorruption() {
         if ("ELMS-70".equals(activeCardId)) {
             elms70Handler.assertFailClosedZeroStateCorruption();
+            return;
+        }
+        if ("ELMS-71".equals(activeCardId)) {
+            elms71Handler.assertFailClosedZeroStateCorruption();
             return;
         }
         if ("ELMS-185".equals(activeCardId)) {
@@ -333,6 +356,25 @@ public class Elms182DisbursementAuditTrailSteps {
     public void theDigitalDirhamMultiWalletResultIsUnchangedAndNoDuplicateRecordOrOutboxEventIsCreated() {
         assertThat(activeCardId).isEqualTo("ELMS-70");
         elms70Handler.assertIdempotentNoDuplicates();
+    }
+
+    @Given("the Digital Dirham statement operation for {string} was already applied")
+    public void theDigitalDirhamStatementOperationForWasAlreadyApplied(String cardId) {
+        activeCardId = cardId;
+        assertThat(cardId).isEqualTo("ELMS-71");
+        elms71Handler.initIdempotencyScenario();
+    }
+
+    @When("the same {string} statement operation runs again")
+    public void theSameStatementOperationRunsAgain(String cardId) {
+        assertThat(cardId).isEqualTo("ELMS-71");
+        elms71Handler.replayIdempotentOperations();
+    }
+
+    @Then("the Digital Dirham statement result is unchanged and no duplicate record or outbox event is created")
+    public void theDigitalDirhamStatementResultIsUnchangedAndNoDuplicateRecordOrOutboxEventIsCreated() {
+        assertThat(activeCardId).isEqualTo("ELMS-71");
+        elms71Handler.assertIdempotentNoDuplicates();
     }
 
     private static Path resolveRepoPath(String relativePath) {
