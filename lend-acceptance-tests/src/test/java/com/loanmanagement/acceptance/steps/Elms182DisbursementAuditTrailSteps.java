@@ -35,6 +35,8 @@ public class Elms182DisbursementAuditTrailSteps {
     private static final UUID TENANT_A = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-30T14:00:00Z"), ZoneOffset.UTC);
 
+    private final Elms70DdhMultiWalletScenarioHandler elms70Handler =
+            new Elms70DdhMultiWalletScenarioHandler();
     private final Elms185RepaymentAuditScenarioHandler elms185Handler = new Elms185RepaymentAuditScenarioHandler();
     private final Elms186DisbursementValidationScenarioHandler elms186Handler =
             new Elms186DisbursementValidationScenarioHandler();
@@ -76,6 +78,7 @@ public class Elms182DisbursementAuditTrailSteps {
                 0L,
                 DisbursementAuditEntry.GENESIS_HASH
         ));
+        elms70Handler.initValidScenario();
         elms185Handler.initValidScenario();
         elms186Handler.initValidScenario();
         elms188Handler.initValidScenario();
@@ -86,6 +89,10 @@ public class Elms182DisbursementAuditTrailSteps {
     @When("a valid domain request for {string} is processed")
     public void aValidDomainRequestForIsProcessed(String cardId) {
         activeCardId = cardId;
+        if ("ELMS-70".equals(cardId)) {
+            elms70Handler.processValidRequest();
+            return;
+        }
         if ("ELMS-185".equals(cardId)) {
             elms185Handler.processValidRequest();
             return;
@@ -123,6 +130,10 @@ public class Elms182DisbursementAuditTrailSteps {
 
     @Then("the operation completes atomically and records an auditable outcome")
     public void theOperationCompletesAtomicallyAndRecordsAnAuditableOutcome() {
+        if ("ELMS-70".equals(activeCardId)) {
+            elms70Handler.assertAtomicAuditableOutcome();
+            return;
+        }
         if ("ELMS-185".equals(activeCardId)) {
             elms185Handler.assertAtomicAuditableOutcome();
             return;
@@ -169,6 +180,10 @@ public class Elms182DisbursementAuditTrailSteps {
     @Given("a malformed or out-of-policy request for {string}")
     public void aMalformedOrOutOfPolicyRequestFor(String cardId) {
         activeCardId = cardId;
+        if ("ELMS-70".equals(cardId)) {
+            elms70Handler.initMalformedScenario();
+            return;
+        }
         if ("ELMS-185".equals(cardId)) {
             elms185Handler.initMalformedOverpaymentScenario();
             return;
@@ -231,6 +246,10 @@ public class Elms182DisbursementAuditTrailSteps {
 
     @When("the LEND domain validates the request")
     public void theLendDomainValidatesTheRequest() {
+        if ("ELMS-70".equals(activeCardId)) {
+            elms70Handler.validateMalformedRequest();
+            return;
+        }
         if ("ELMS-185".equals(activeCardId)) {
             elms185Handler.validateMalformedRequest();
             return;
@@ -260,6 +279,10 @@ public class Elms182DisbursementAuditTrailSteps {
 
     @Then("it fails closed with an explicit error and zero state corruption")
     public void itFailsClosedWithAnExplicitErrorAndZeroStateCorruption() {
+        if ("ELMS-70".equals(activeCardId)) {
+            elms70Handler.assertFailClosedZeroStateCorruption();
+            return;
+        }
         if ("ELMS-185".equals(activeCardId)) {
             elms185Handler.assertFailClosedZeroStateCorruption();
             return;
@@ -291,6 +314,25 @@ public class Elms182DisbursementAuditTrailSteps {
         assertThat(report.chainIntact()).isTrue();
         assertThat(report.reconciled()).isTrue();
         assertThat(report.variance()).isEqualByComparingTo("0.00");
+    }
+
+    @Given("the Digital Dirham multi-wallet operation for {string} was already applied")
+    public void theDigitalDirhamMultiWalletOperationForWasAlreadyApplied(String cardId) {
+        activeCardId = cardId;
+        assertThat(cardId).isEqualTo("ELMS-70");
+        elms70Handler.initIdempotencyScenario();
+    }
+
+    @When("the same {string} multi-wallet operation runs again")
+    public void theSameMultiWalletOperationRunsAgain(String cardId) {
+        assertThat(cardId).isEqualTo("ELMS-70");
+        elms70Handler.replayIdempotentOperations();
+    }
+
+    @Then("the Digital Dirham multi-wallet result is unchanged and no duplicate record or outbox event is created")
+    public void theDigitalDirhamMultiWalletResultIsUnchangedAndNoDuplicateRecordOrOutboxEventIsCreated() {
+        assertThat(activeCardId).isEqualTo("ELMS-70");
+        elms70Handler.assertIdempotentNoDuplicates();
     }
 
     private static Path resolveRepoPath(String relativePath) {

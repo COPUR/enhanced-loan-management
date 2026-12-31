@@ -1,0 +1,13 @@
+# Gitleaks configuration for COPUR/enhanced-loan-management
+# Extends default gitleaks rules while allow-listing synthetic operator test fixture constants in unit/integration tests.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic test-only local OIDC fixture strings in src/test"
+regexes = [
+  '''elms70-operator-secret''',
+]
+paths = [
+  '''lending-runtime/src/test/java/com/loanmanagement/runtime/ddh/multiwallet/DdhMultiWalletPostgresRlsBudgetAndApiTest\.java''',
+]
