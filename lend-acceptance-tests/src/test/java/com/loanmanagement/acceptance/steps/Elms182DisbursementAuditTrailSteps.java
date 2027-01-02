@@ -50,6 +50,8 @@ public class Elms182DisbursementAuditTrailSteps {
             new Elms191RepaymentRecoveryScenarioHandler();
     private final Elms198RepaymentIdempotencyScenarioHandler elms198Handler =
             new Elms198RepaymentIdempotencyScenarioHandler();
+    private final Elms200RepaymentAuditTrailScenarioHandler elms200Handler =
+            new Elms200RepaymentAuditTrailScenarioHandler();
     private String activeCardId;
     private InMemoryDisbursementAuditStore store;
     private DisbursementAuditTrailService service;
@@ -90,6 +92,7 @@ public class Elms182DisbursementAuditTrailSteps {
         elms190Handler.initValidScenario();
         elms191Handler.initValidScenario();
         elms198Handler.initValidScenario();
+        elms200Handler.initValidScenario();
     }
 
     @When("a valid domain request for {string} is processed")
@@ -125,6 +128,10 @@ public class Elms182DisbursementAuditTrailSteps {
         }
         if ("ELMS-198".equals(cardId)) {
             elms198Handler.processValidRequest();
+            return;
+        }
+        if ("ELMS-200".equals(cardId)) {
+            elms200Handler.processValidRequest();
             return;
         }
         assertThat(cardId).isEqualTo("ELMS-182");
@@ -174,6 +181,10 @@ public class Elms182DisbursementAuditTrailSteps {
         }
         if ("ELMS-198".equals(activeCardId)) {
             elms198Handler.assertAtomicAuditableOutcome();
+            return;
+        }
+        if ("ELMS-200".equals(activeCardId)) {
+            elms200Handler.assertAtomicAuditableOutcome();
             return;
         }
         assertThat(firstReceipt).isNotNull();
@@ -232,6 +243,10 @@ public class Elms182DisbursementAuditTrailSteps {
         }
         if ("ELMS-198".equals(cardId)) {
             elms198Handler.initMalformedOverpaymentScenario();
+            return;
+        }
+        if ("ELMS-200".equals(cardId)) {
+            elms200Handler.initMalformedOverpaymentScenario();
             return;
         }
         assertThat(cardId).isEqualTo("ELMS-182");
@@ -308,6 +323,10 @@ public class Elms182DisbursementAuditTrailSteps {
             elms198Handler.validateMalformedRequest();
             return;
         }
+        if ("ELMS-200".equals(activeCardId)) {
+            elms200Handler.validateMalformedRequest();
+            return;
+        }
         try {
             service.recordAndExecuteDisbursement(conflictingRequest);
         } catch (Exception ex) {
@@ -347,6 +366,10 @@ public class Elms182DisbursementAuditTrailSteps {
         }
         if ("ELMS-198".equals(activeCardId)) {
             elms198Handler.assertFailClosedZeroStateCorruption();
+            return;
+        }
+        if ("ELMS-200".equals(activeCardId)) {
+            elms200Handler.assertFailClosedZeroStateCorruption();
             return;
         }
         assertThat(capturedException)
